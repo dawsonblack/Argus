@@ -5,9 +5,10 @@ defmodule Argus.Homes.ApplianceCommand do
   schema "appliance_commands" do
     field :name, :string
     field :command_type, :string
-    field :protocol, :string
     field :command, :string
     field :uuid, :string
+    field :cluster, :integer
+    field :endpoint, :integer
 
     belongs_to :appliance, Argus.Homes.Appliance
 
@@ -17,7 +18,7 @@ defmodule Argus.Homes.ApplianceCommand do
   @doc false
   def changeset(appliance_command, attrs) do
     appliance_command
-    |> cast(attrs, [:name, :command_type, :protocol, :command, :uuid])
-    |> validate_required([:name, :command_type, :protocol, :command])
+    |> cast(attrs, [:name, :command_type, :command, :uuid, :cluster, :endpoint])
+    |> validate_required([:name, :command_type, :command])
   end
 end

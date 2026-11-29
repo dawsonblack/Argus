@@ -36,9 +36,11 @@ npm-debug.log
 /assets/node_modules/
 
 /venv
+/venv-zha
 /.tts_venv
-/rasa/.rasa
-/rasa/intent/.rasa
-/rasa/write_commands/.rasa
 
 /TTS
+
+zigbee.db
+zigbee.db-shm
+zigbee.db-wal
