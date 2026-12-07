@@ -60,15 +60,10 @@ defmodule ArgusWeb.SpaceLive do
     {:noreply, socket}
   end
 
-  defp appliance_component(appliance) do
-    case appliance_type(appliance) do
-      "switch" -> ArgusWeb.ApplianceSwitchLive
-      "switch_slider" -> ArgusWeb.ApplianceSwitchSliderLive
-    end
-  end
+  defp appliance_component(%{type: :switch}), do: ArgusWeb.ApplianceSwitchLive
 
-  # TODO: Read the appliance's type column once it exists in the database.
-  defp appliance_type(_appliance), do: "switch"
+  defp appliance_component(%{type: :switch_slider}),
+    do: ArgusWeb.ApplianceSwitchSliderLive
 
   def render(assigns) do
   ~H"""

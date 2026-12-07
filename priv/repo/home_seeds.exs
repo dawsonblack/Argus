@@ -29,10 +29,10 @@ bedroom = Homes.get_space_by_slug(home, "bedroom")
 kitchen = Homes.get_space_by_slug(home, "kitchen")
 
 #CHANGEME
-Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "E0:E2:E6:6D:A8:CA", protocol: "bluetooth"}) #windows
-#Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "BA38DF23-BA87-3204-BF7C-F63DCFDBBB1F", protocol: "bluetooth"}) #mac
+Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "E0:E2:E6:6D:A8:CA", protocol: "bluetooth", type: :switch_slider}) #windows
+#Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "BA38DF23-BA87-3204-BF7C-F63DCFDBBB1F", protocol: "bluetooth", type: :switch_slider}) #mac
 
-Homes.create_appliance(kitchen, %{name: "Coffee Station Light", mac_address: "A4:C1:38:1E:8F:15:31:64", protocol: "zigbee"})
+Homes.create_appliance(kitchen, %{name: "Coffee Station Light", mac_address: "A4:C1:38:1E:8F:15:31:64", protocol: "zigbee", type: :switch})
 
 noise_maker = Homes.get_appliance_by_slug(bedroom, "noise-maker")
 coffee_station_light = Homes.get_appliance_by_slug(kitchen, "coffee-station-light")
