@@ -47,10 +47,10 @@ defmodule ArgusWeb.SpaceLive do
   end
 
   def handle_info({:state_update, %{"mac_address" => mac} = state}, socket) do
-    slug = find_appliance_slug(socket.assigns.space.appliances, mac)
-    send_update(ArgusWeb.ApplianceLive,
-    id: slug,
-    state_update: state)
+    case Enum.find(socket.assigns.space.appliances, &(&1.mac_address == mac)) do
+      nil -> :ok
+      appliance -> send_update(appliance_component(appliance), id: appliance.slug, state_update: state)
+    end
 
     {:noreply, socket}
   end
@@ -60,11 +60,15 @@ defmodule ArgusWeb.SpaceLive do
     {:noreply, socket}
   end
 
-  defp find_appliance_slug(appliances, mac) do
-    Enum.find_value(appliances, fn a ->
-      if a.mac_address == mac, do: a.slug, else: nil
-    end)
+  defp appliance_component(appliance) do
+    case appliance_type(appliance) do
+      "switch" -> ArgusWeb.ApplianceSwitchLive
+      "switch_slider" -> ArgusWeb.ApplianceSwitchSliderLive
+    end
   end
+
+  # TODO: Read the appliance's type column once it exists in the database.
+  defp appliance_type(_appliance), do: "switch"
 
   def render(assigns) do
   ~H"""
@@ -76,7 +80,7 @@ defmodule ArgusWeb.SpaceLive do
     <main class="item-card-grid">
       <%= for appliance <- @space.appliances do %>
         <.live_component
-          module={ArgusWeb.ApplianceLive}
+          module={appliance_component(appliance)}
           id={appliance.slug}
           appliance={appliance}
         />
