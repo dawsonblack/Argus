@@ -6,16 +6,19 @@ defmodule ArgusWeb.ApplianceSwitchSliderLive do
 
   defdelegate update(assigns, socket), to: ApplianceControls
 
-  def handle_event("set_volume", %{"value" => value}, socket) do
-    int_val = String.to_integer(value)
+  def handle_event("adjust_volume", %{"direction" => direction}, socket)
+      when direction in ["up", "down"] and is_integer(socket.assigns.volume) do
+    step = if direction == "up", do: 5, else: -5
+    volume = socket.assigns.volume + step
+    volume = volume |> max(0) |> min(100)
 
-    CommandPipeline.write_payload(socket.assigns.appliance, "volume", "write", int_val)
+    CommandPipeline.write_payload(socket.assigns.appliance, "volume", "write", volume)
     |> CommandPipeline.send_command_to_device()
 
-    {:noreply, assign(socket, :volume, int_val)}
+    {:noreply, assign(socket, :volume, volume)}
   end
 
-  def handle_event("set_volume", _params, socket), do: {:noreply, socket}
+  def handle_event("adjust_volume", _params, socket), do: {:noreply, socket}
 
   def handle_event("toggle_power", params, socket) do
     ApplianceControls.handle_event("toggle_power", params, socket)
@@ -37,10 +40,9 @@ defmodule ArgusWeb.ApplianceSwitchSliderLive do
           <div
             id="#{@appliance.slug}-volume-up"
             class="volume-button plus"
-            phx-click="set_volume"
-            phx-value-value={if @volume, do: min(@volume + 5, 100), else: nil}
+            phx-click="adjust_volume"
+            phx-value-direction="up"
             phx-target={@myself}
-            phx-hook="RepeatClick"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -56,10 +58,9 @@ defmodule ArgusWeb.ApplianceSwitchSliderLive do
           <div
             id="#{@appliance.slug}-volume-down"
             class="volume-button minus"
-            phx-click="set_volume"
-            phx-value-value={if @volume, do: max(@volume - 5, 0), else: nil}
+            phx-click="adjust_volume"
+            phx-value-direction="down"
             phx-target={@myself}
-            phx-hook="RepeatClick"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
