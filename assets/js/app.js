@@ -48,47 +48,6 @@ Hooks.VolumeSlider = {
   }
 }
 
-Hooks.RepeatClick = {
-  mounted() {
-    let timeout, interval
-    const holdDelay = 500
-    const repeatRate = 100
-    let held = false
-
-    const send = () => {
-      this.pushEventTo(this.el, "set_volume", {
-        value: this.el.getAttribute("phx-value-value")
-      })
-    }
-
-    const clear = () => {
-      clearTimeout(timeout)
-      clearInterval(interval)
-
-      if (!held) {
-        // If user released before holdDelay, treat as single click
-        send()
-      }
-
-      held = false
-    }
-
-    this.el.addEventListener("mousedown", (e) => {
-      e.preventDefault()
-
-      timeout = setTimeout(() => {
-        held = true
-        send()
-        interval = setInterval(send, repeatRate)
-      }, holdDelay)
-    })
-
-    this.el.addEventListener("mouseup", clear)
-    this.el.addEventListener("mouseleave", clear)
-    this.el.addEventListener("touchend", clear)
-  }
-}
-
 Hooks.ScrollBottom = {
   mounted() { this.scroll() },
   updated() { this.scroll() },

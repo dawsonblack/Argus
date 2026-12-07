@@ -7,6 +7,7 @@ defmodule Argus.Homes.Appliance do
     field :mac_address, :string
     field :protocol, :string
     field :slug, :string
+    field :type, Ecto.Enum, values: [:switch, :switch_slider], default: :switch
 
     belongs_to :home, Argus.Homes.Home
     belongs_to :space, Argus.Homes.Space
@@ -19,8 +20,8 @@ defmodule Argus.Homes.Appliance do
   @doc false
   def changeset(appliance, attrs) do
     appliance
-    |> cast(attrs, [:name, :mac_address, :protocol])
-    |> validate_required([:name, :mac_address, :protocol])
+    |> cast(attrs, [:name, :mac_address, :protocol, :type])
+    |> validate_required([:name, :mac_address, :protocol, :type])
     |> Argus.Slugger.maybe_generate_slug()
     |> unique_constraint(:slug, name: :unique_appliance_home_slug)
     |> unique_constraint(:slug, name: :unique_appliance_space_slug)
