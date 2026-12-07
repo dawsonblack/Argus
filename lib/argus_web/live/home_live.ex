@@ -2,17 +2,18 @@ defmodule ArgusWeb.HomeLive do
   use ArgusWeb, :live_view
   import ArgusWeb.UIComponents
   alias Argus.Homes
+
   def mount(%{"slug" => slug}, _session, socket) do
     home =
       Homes.get_home_by_slug(slug)
       |> Argus.Repo.preload(:spaces)
 
     {:ok,
-      socket
-      |> assign(home: home)
-      |> assign(slug: slug)
-      |> assign(:show_add_form, false)
-      |> assign(:show_settings, false)}
+     socket
+     |> assign(home: home)
+     |> assign(slug: slug)
+     |> assign(:show_add_form, false)
+     |> assign(:show_settings, false)}
   end
 
   def handle_event("show_add_form", _params, socket) do
@@ -40,45 +41,41 @@ defmodule ArgusWeb.HomeLive do
   end
 
   def render(assigns) do
-  ~H"""
-  <body>
-    <header>
-      <h1><%= @home.name %></h1>
-    </header>
-
-    <main class="item-card-grid">
-      <%= for space <- @home.spaces do %>
-        <section class="item-card">
-          <h2><%= space.name %></h2>
-          <p>🌡️ Temp: 70°F · 💧 Humidity: 43%</p>
-          <.link navigate={~p"/homes/#{@home.slug}/#{space.slug}"}>
-            <button class="view-button">Enter</button>
-          </.link>
-        </section>
-      <% end %>
-
-      <.add_item phx-click="show_add_form" />
-    </main>
-
-    <%= if @show_add_form do %>
-      <.live_component
-        module={ArgusWeb.AddSpaceFormComponent}
-        id="space-form"
-        home={@home}
+    ~H"""
+    <.dashboard
+      title={@home.name}
+      section="Spaces"
+      count={length(@home.spaces)}
+      detail={@home.address}
+      crumbs={[{"Homes", ~p"/homes"}]}
+      add="Add space"
+      event="show_add_form"
+      settings="Home settings"
+    >
+      <.directory_card
+        :for={space <- @home.spaces}
+        title={space.name}
+        mark="▦"
+        navigate={~p"/homes/#{@home.slug}/#{space.slug}"}
       />
-    <% end %>
-
-    <%= if @show_settings do %>
-      <.live_component
-        module={ArgusWeb.ManageHomeFormComponent}
-        id="settings"
-        home={@home}
-      />
-    <% end %>
-
-    <.settings_button />
-
-  </body>
-  """
+      <:empty :if={@home.spaces == []}>
+        No spaces yet. Add a room or area to organize your appliances.
+      </:empty>
+      <:dialog>
+        <.live_component
+          :if={@show_add_form}
+          module={ArgusWeb.AddSpaceFormComponent}
+          id="space-form"
+          home={@home}
+        />
+        <.live_component
+          :if={@show_settings}
+          module={ArgusWeb.ManageHomeFormComponent}
+          id="settings"
+          home={@home}
+        />
+      </:dialog>
+    </.dashboard>
+    """
   end
 end

@@ -62,27 +62,33 @@ defmodule ArgusWeb.ApplianceControls do
 
   def power_controls(assigns) do
     ~H"""
-    <div class="appliance-left">
-      <h2 class="appliance-title">{@appliance.name}</h2>
-    </div>
-
-    <div class="appliance-controls">
-      <%= if has_command?(@appliance.appliance_commands, "on") and has_command?(@appliance.appliance_commands, "off") do %>
-        <div class="switch-wrapper">
-          <label class="switch">
-            <input
-              type="checkbox"
-              phx-click="toggle_power"
-              phx-target={@myself}
-              checked={@power == "on"}
-            />
-            <span class="slider"></span>
-          </label>
-        </div>
-      <% end %>
+    <div class="device-heading">
+      <span class="dashboard-mark" aria-hidden="true">⏻</span>
+      <div>
+        <h3>{@appliance.name}</h3>
+        <p>{power_status(@power)}</p>
+      </div>
+      <button
+        :if={
+          has_command?(@appliance.appliance_commands, "on") and
+            has_command?(@appliance.appliance_commands, "off")
+        }
+        type="button"
+        role="switch"
+        aria-label={"Power for #{@appliance.name}"}
+        aria-checked={to_string(@power == "on")}
+        class="device-switch"
+        phx-click="toggle_power"
+        phx-target={@myself}
+      >
+      </button>
     </div>
     """
   end
+
+  defp power_status("on"), do: "On"
+  defp power_status("off"), do: "Off"
+  defp power_status(_), do: "Power unknown"
 
   defp has_command?(commands, name) do
     Enum.any?(commands, &(&1.name == name))

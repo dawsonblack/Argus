@@ -8,12 +8,12 @@ defmodule ArgusWeb.ApplianceSwitchLive do
 
   def render(assigns) do
     ~H"""
-    <div
+    <article
       id={"appliance-#{@appliance.slug}"}
-      class={"item-card appliance #{if @power == "on", do: "on", else: ""}"}
+      class={["dashboard-card dashboard-device", @power == "on" && "is-on"]}
     >
       <ApplianceControls.power_controls appliance={@appliance} power={@power} myself={@myself} />
-    </div>
+    </article>
     """
   end
 end

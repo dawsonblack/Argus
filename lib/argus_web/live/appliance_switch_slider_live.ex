@@ -26,54 +26,37 @@ defmodule ArgusWeb.ApplianceSwitchSliderLive do
 
   def render(assigns) do
     ~H"""
-    <div
+    <article
       id={"appliance-#{@appliance.slug}"}
-      class={"item-card appliance #{if @power == "on", do: "on", else: ""}"}
+      class={["dashboard-card dashboard-device", @power == "on" && "is-on"]}
     >
       <ApplianceControls.power_controls appliance={@appliance} power={@power} myself={@myself} />
-      <div id="#{@appliance.slug}-volume-stack" class="volume-stack" phx-hook="VolumeHover">
-        <div class="volume-bar-wrapper">
-          <div class="volume-bar-fill" style={"height: #{@volume || 0}%"}></div>
+      <div class="device-level">
+        <div class="device-level-label">
+          <label for={"#{@appliance.slug}-volume"}>Volume</label>
+          <span>{if is_integer(@volume), do: "#{@volume}%", else: "Waiting for level"}</span>
         </div>
-
-        <div class="volume-controls">
-          <div
-            id="#{@appliance.slug}-volume-up"
-            class="volume-button plus"
+        <progress id={"#{@appliance.slug}-volume"} max="100" value={@volume}></progress>
+        <div class="device-level-actions">
+          <button
+            :for={
+              {direction, sign, label, limit} <- [
+                {"down", "−", "Decrease volume", 0},
+                {"up", "+", "Increase volume", 100}
+              ]
+            }
+            type="button"
             phx-click="adjust_volume"
-            phx-value-direction="up"
+            phx-value-direction={direction}
             phx-target={@myself}
+            aria-label={label <> " for " <> @appliance.name}
+            disabled={is_nil(@volume) or @volume == limit}
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-            >
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-          </div>
-
-          <div
-            id="#{@appliance.slug}-volume-down"
-            class="volume-button minus"
-            phx-click="adjust_volume"
-            phx-value-direction="down"
-            phx-target={@myself}
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-            >
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-          </div>
+            {sign}
+          </button>
         </div>
       </div>
-    </div>
+    </article>
     """
   end
 end

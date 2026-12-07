@@ -1,75 +1,74 @@
 defmodule ArgusWeb.UIComponents do
   use Phoenix.Component
-  attr :rest, :global
+  attr :title, :string, required: true
+  attr :section, :string, required: true
+  attr :count, :integer, required: true
+  attr :add, :string, required: true
+  attr :event, :string, required: true
+  attr :detail, :string, default: nil
+  attr :crumbs, :list, default: []
+  attr :settings, :string, default: nil
+  slot :inner_block, required: true
+  slot :empty
+  slot :dialog
 
-  def add_item(assigns) do
+  def dashboard(assigns) do
     ~H"""
-    <div class="add-item item-card" {@rest}>
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-        <line x1="12" y1="5" x2="12" y2="19" />
-        <line x1="5" y1="12" x2="19" y2="12" />
-      </svg>
+    <div class="home-dashboard">
+      <div class="dashboard-masthead">
+        <div class="dashboard-width">
+          <.link navigate="/homes" class="dashboard-brand">
+            <span aria-hidden="true">◈</span> Argus
+          </.link>
+        </div>
+      </div>
+      <div class="dashboard-width dashboard-content">
+        <nav :if={@crumbs != []} class="dashboard-trail" aria-label="Breadcrumb">
+          <ol>
+            <li :for={{label, path} <- @crumbs}>
+              <.link navigate={path}>{label}</.link><span aria-hidden="true">/</span>
+            </li>
+            <li aria-current="page">{@title}</li>
+          </ol>
+        </nav>
+        <div class="dashboard-heading">
+          <div>
+            <h1>{@title}</h1>
+            <p :if={@detail}>{@detail}</p>
+          </div>
+          <button :if={@settings} type="button" class="dashboard-secondary" phx-click="show_settings">
+            {@settings}
+          </button>
+        </div>
+        <section aria-label={@section}>
+          <div class="dashboard-toolbar">
+            <h2>{@section} <span>{@count}</span></h2>
+            <button type="button" class="dashboard-primary" phx-click={@event}>
+              <span aria-hidden="true">+</span> {@add}
+            </button>
+          </div>
+          <div :if={@count > 0} class="dashboard-grid">{render_slot(@inner_block)}</div>
+          <div :if={@count == 0} class="dashboard-empty">{render_slot(@empty)}</div>
+        </section>
+      </div>
+      {render_slot(@dialog)}
     </div>
-
-
-    <style>
-      .add-item {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .add-item svg {
-        width: 100px;
-        stroke: currentColor;
-        stroke-width: 2;
-      }
-    </style>
     """
   end
 
-  def settings_button(assigns) do
+  attr :title, :string, required: true
+  attr :navigate, :string, required: true
+  attr :mark, :string, required: true
+  attr :detail, :string, default: nil
+
+  def directory_card(assigns) do
     ~H"""
-    <button
-      phx-click="show_settings"
-      class="settings-button"
-      aria-label="settings">
-      <svg xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="settings-icon">
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-      </svg>
-    </button>
-
-
-    <style>
-      .settings-button {
-        position: fixed;
-        bottom: 24px;
-        right: 24px;
-        background: none;
-        border: none;
-        cursor: pointer;
-        z-index: 100;
-        color: #888;
-        padding: 8px;
-      }
-
-      .settings-button:hover {
-        color: #00c853;
-      }
-
-      .settings-icon {
-        width: 28px;
-        height: 28px;
-        stroke-width: 2;
-      }
-    </style>
+    <.link navigate={@navigate} class="dashboard-card dashboard-directory">
+      <span class="dashboard-mark" aria-hidden="true">{@mark}</span>
+      <span class="dashboard-arrow" aria-hidden="true">↗</span>
+      <h3>{@title}</h3>
+      <p :if={@detail}>{@detail}</p>
+    </.link>
     """
   end
 
@@ -82,16 +81,16 @@ defmodule ArgusWeb.UIComponents do
         <button phx-click="delete" phx-target={@myself} id="delete" class="save">Delete</button>
       </div>
 
-    <style>
-      #delete {
-        background-color: #dc2626;
-        color: #f9fafb;
-      }
+      <style>
+        #delete {
+          background-color: #dc2626;
+          color: #f9fafb;
+        }
 
-      #delete:hover {
-        background-color: #b91c1c;
-      }
-    </style>
+        #delete:hover {
+          background-color: #b91c1c;
+        }
+      </style>
     </div>
     """
   end
