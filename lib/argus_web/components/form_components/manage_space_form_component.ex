@@ -59,14 +59,13 @@ defmodule ArgusWeb.ManageSpaceFormComponent do
     ~H"""
     <div class="item-form-backdrop">
       <%= unless @confirm_delete do %>
-        <div class="item-form">
-          <h2 class="form-title">Settings</h2>
+        <div class="item-form" role="dialog" aria-modal="true" aria-labelledby="form-title">
+          <h2 id="form-title" class="form-title">Manage space</h2>
           <.form for={@form} phx-submit="save" phx-target={@myself}>
-            <label for="name">Name</label>
-            <.input field={@form[:name]} type="text" />
+            <.input field={@form[:name]} type="text" label="Name" />
 
             <div class="bottom-container">
-              <button class="delete-button" type="button" phx-click="confirm_delete" phx-target={@myself}>
+              <button class="delete-button" type="button" aria-label="Delete space" phx-click="confirm_delete" phx-target={@myself}>
                 <svg xmlns="http://www.w3.org/2000/svg"
                     width="20" height="20"
                     fill="none" viewBox="0 0 24 24"

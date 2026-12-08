@@ -72,11 +72,10 @@ defmodule Argus.Assistant.LLM do
 
     message = decoded["message"]
 
-    message
-    |> Map.get("tool_calls", [])
-    |> Tools.execute_tool_calls()
-
-    message["content"] || ""
+    tool_calls = Map.get(message, "tool_calls", []) || []
+    Tools.execute_tool_calls(tool_calls)
+    content = message["content"] || ""
+    if tool_calls != [] and String.trim(content) == "", do: :tool_only, else: content
   end
 
   defp handle_ollama_response({:error, reason}) do

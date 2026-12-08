@@ -1,6 +1,5 @@
 defmodule ArgusWeb.ApplianceSwitchLive do
   use Phoenix.LiveComponent
-
   alias ArgusWeb.ApplianceControls
 
   defdelegate update(assigns, socket), to: ApplianceControls
@@ -8,12 +7,9 @@ defmodule ArgusWeb.ApplianceSwitchLive do
 
   def render(assigns) do
     ~H"""
-    <div
-      id={"appliance-#{@appliance.slug}"}
-      class={"item-card appliance #{if @power == "on", do: "on", else: ""}"}
-    >
-      <ApplianceControls.power_controls appliance={@appliance} power={@power} myself={@myself} />
-    </div>
+    <article id={"appliance-#{@appliance.slug}"} class={["appliance-card", @power == "on" && "appliance-on"]}>
+      <ApplianceControls.power_controls appliance={@appliance} power={@power} requested_power={@requested_power} myself={@myself}/>
+    </article>
     """
   end
 end

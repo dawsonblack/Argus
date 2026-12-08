@@ -26,22 +26,20 @@ defmodule ArgusWeb.AddHomeFormComponent do
   end
 
   def render(assigns) do
+    assigns = assign(assigns, form: to_form(assigns.changeset))
     ~H"""
     <div class="item-form-backdrop">
-      <div class="item-form">
-        <h2 class="form-title">New Home</h2>
-        <form phx-submit="save" phx-target={@myself}>
-          <label for="name">Name</label>
-          <input type="text" id="name" name="home[name]" />
-
-          <label for="address">Address</label>
-          <input type="text" id="address" name="home[address]" />
-
+      <div class="item-form" role="dialog" aria-modal="true" aria-labelledby="form-title">
+        <h2 id="form-title" class="form-title">New home</h2>
+        <p class="form-help">Give your home a name and an address.</p>
+        <.form for={@form} phx-submit="save" phx-target={@myself}>
+          <.input field={@form[:name]} type="text" label="Name" />
+          <.input field={@form[:address]} type="text" label="Address" />
           <div class="form-actions">
             <button type="button" phx-click="cancel" phx-target={@myself} class="cancel">Cancel</button>
             <button type="submit" class="save">Save</button>
           </div>
-        </form>
+        </.form>
       </div>
     </div>
     """
