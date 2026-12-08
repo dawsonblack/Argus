@@ -1,5 +1,5 @@
 defmodule ArgusWeb.StewardComponents do
-  @moduledoc """The shared, local-first Argus interface."""
+  @moduledoc "The shared, local-first Argus interface."
   use ArgusWeb, :html
 
   attr :name, :string, required: true
