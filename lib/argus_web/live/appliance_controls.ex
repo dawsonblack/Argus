@@ -58,10 +58,10 @@ defmodule ArgusWeb.ApplianceControls do
   def handle_event("toggle_power", _params, socket) do
     current = socket.assigns.requested_power || socket.assigns.power
     next = if current == "on", do: "off", else: "on"
-    handle_event("set_power", %{"value" => next}, socket)
+    handle_event("set_power", %{"power" => next}, socket)
   end
 
-  def handle_event("set_power", %{"value" => next}, socket) when next in ["on", "off"] do
+  def handle_event("set_power", %{"power" => next}, socket) when next in ["on", "off"] do
     if has_command?(socket.assigns.appliance.appliance_commands, next) do
       CommandPipeline.write_payload(socket.assigns.appliance, next, "write")
       |> CommandPipeline.send_command_to_device()
@@ -90,8 +90,8 @@ defmodule ArgusWeb.ApplianceControls do
     <div class="device-controls" :if={has_command?(@appliance.appliance_commands, "on") and has_command?(@appliance.appliance_commands, "off")}>
       <div><span class="control-title">Power</span><p class="control-caption">{if @power, do: "Last reported: #{reported_label(@power)}", else: "No device report yet"}</p></div>
       <div class="power-options" role="group" aria-label={"Power for #{@appliance.name}"}>
-        <button type="button" phx-click="set_power" phx-value-value="off" phx-target={@myself} class={power_option(@power, @requested_power, "off")} aria-pressed={to_string((@requested_power || @power) == "off")}>Off</button>
-        <button type="button" phx-click="set_power" phx-value-value="on" phx-target={@myself} class={power_option(@power, @requested_power, "on")} aria-pressed={to_string((@requested_power || @power) == "on")}>On</button>
+        <button type="button" phx-click="set_power" phx-value-power="off" phx-target={@myself} class={power_option(@power, @requested_power, "off")} aria-pressed={to_string((@requested_power || @power) == "off")}>Off</button>
+        <button type="button" phx-click="set_power" phx-value-power="on" phx-target={@myself} class={power_option(@power, @requested_power, "on")} aria-pressed={to_string((@requested_power || @power) == "on")}>On</button>
       </div>
     </div>
     <p class="control-caption" :if={not (has_command?(@appliance.appliance_commands, "on") and has_command?(@appliance.appliance_commands, "off"))}>No on/off commands configured.</p>
