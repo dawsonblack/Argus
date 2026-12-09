@@ -11,42 +11,33 @@ defmodule ArgusWeb.ApplianceControls do
       |> assign(assigns)
       |> assign_new(:reported, fn -> %{} end)
       |> assign_new(:requested, fn -> %{} end)
-      |> assign(:_read_index, Enum.group_by(read_cmds, & &1.uuid))
+      |> assign(:_read_commands, read_cmds)
     {:ok, socket}
   end
 
-  def update(response = %{state_update: %{"uuid" => uuid}}, socket) when is_binary(uuid) do
-    read_cmds = Map.get(socket.assigns._read_index, uuid, [])
-    socket =
-      Enum.reduce(read_cmds, socket, fn cmd, s ->
-        value = CommandPipeline.interpret_read(response, cmd.command)
+  def update(%{state_update: state}, socket) do
+    properties =
+      CommandPipeline.read_updates(
+        socket.assigns.appliance,
+        socket.assigns._read_commands,
+        state
+      )
 
-        update_reported_property(s, cmd.name, value)
+    socket =
+      Enum.reduce(properties, socket, fn {name, value}, s ->
+        update_reported_property(s, name, value)
       end)
 
     {:ok, socket}
   end
 
-  def update(%{state_update: %{"cluster" => 6, "endpoint" => endpoint,
-      "data" => %{"attribute" => 0, "value" => value}}}, socket) when value in [0, 1, false, true] do
-    configured? = Enum.any?(socket.assigns[:_read_commands] || [], fn command ->
-      command.name == "power" and command.cluster == 6 and command.endpoint == endpoint
-    end)
-    if socket.assigns.appliance.protocol == "zigbee" and configured? do
-      {:ok, assign(socket, power: if(value in [1, true], do: "on", else: "off"), requested_power: nil)}
-    else
-      {:ok, socket}
-    end
-  end
-
-  def update(%{state_update: _}, socket), do: {:ok, socket}
   def update(assigns, socket), do: {:ok, assign(socket, assigns)}
 
   def handle_event("toggle_power", _params, socket) do
     current = effective_value(socket, "power")
     next = if current == "on", do: "off", else: "on"
 
-    handle_event("set_power", %{"value" => next}, socket)
+    handle_event("set_power", %{"power" => next}, socket)
   end
 
   def handle_event("set_power", %{"power" => next}, socket) when next in ["on", "off"] do

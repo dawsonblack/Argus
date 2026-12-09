@@ -1,6 +1,8 @@
 defmodule Argus.DeviceCommunication.ZigbeeWorker do
   use GenServer
 
+  alias Argus.DeviceCommunication.CommandPipeline
+
   def start_link(_) do
     GenServer.start_link(__MODULE__, nil, name: __MODULE__)
   end
@@ -15,8 +17,8 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
     Argus.Homes.list_appliances()
     |> Enum.filter(&(&1.protocol == "zigbee"))
     |> Enum.each(fn appliance ->
-          Phoenix.PubSub.subscribe(Argus.PubSub, "appliance:#{appliance.mac_address}")
-          Phoenix.PubSub.subscribe(Argus.PubSub, "appliance-sync:#{appliance.mac_address}")
+          Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(appliance.mac_address))
+          Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.synchronous_appliance_topic(appliance.mac_address))
     end)
 
     {:ok, %{port: port, connection: "connecting"}}
@@ -36,7 +38,7 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
-      "appliance:#{command.mac_address}",
+      CommandPipeline.appliance_topic(command.mac_address),
       {:error, "Zigbee coordinator is not connected"}
     )
 
@@ -58,7 +60,7 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
           Phoenix.PubSub.broadcast_from(
             Argus.PubSub,
             self(),
-            "appliance:#{appliance.mac_address}",
+            CommandPipeline.appliance_topic(appliance.mac_address),
             {:connection, "disconnected"}
           )
     end)
@@ -77,7 +79,7 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
-      "appliance-sync:#{mac_address}",
+      CommandPipeline.synchronous_appliance_topic(mac_address),
       {:state_update, state_update}
     )
     {:noreply, state}
@@ -89,7 +91,7 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
-      "appliance:#{mac_address}",
+      CommandPipeline.appliance_topic(mac_address),
       {:state_update, state_update}
     )
     {:noreply, state}
@@ -102,7 +104,7 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
           Phoenix.PubSub.broadcast_from(
             Argus.PubSub,
             self(),
-            "appliance:#{appliance.mac_address}",
+            CommandPipeline.appliance_topic(appliance.mac_address),
             {:connection, connection}
           )
     end)
@@ -116,7 +118,7 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
-      "appliance:#{mac_address}",
+      CommandPipeline.appliance_topic(mac_address),
       {:error, error_msg}
     )
 
@@ -132,7 +134,7 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
       Phoenix.PubSub.broadcast_from(
         Argus.PubSub,
         self(),
-        "appliance:#{appliance.mac_address}",
+        CommandPipeline.appliance_topic(appliance.mac_address),
         {:error, error_msg}
       )
     end)

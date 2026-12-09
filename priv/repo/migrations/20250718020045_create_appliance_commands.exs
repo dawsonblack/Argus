@@ -9,6 +9,7 @@ defmodule Argus.Repo.Migrations.CreateApplianceCommands do
       add :uuid, :string
       add :cluster, :integer
       add :endpoint, :integer
+      add :attribute, :integer
       add :appliance_id, references(:appliances, on_delete: :nothing), null: false
 
       timestamps(type: :utc_datetime)

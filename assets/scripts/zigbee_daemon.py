@@ -50,6 +50,22 @@ def send(payload):
     )
 
 
+def sendAttributeState(mac_address, endpoint, cluster, attribute, value, synchronous=False):
+    event_type = "synchronous_state_update" if synchronous else "state_update"
+
+    send({
+        event_type: {
+            "mac_address": mac_address,
+            "endpoint": endpoint,
+            "cluster": cluster,
+            "data": {
+                "attribute": attribute,
+                "value": value
+            }
+        }
+    })
+
+
 def attributeReported(event):
     value = jsonValue(event.value)
 
@@ -65,17 +81,13 @@ def attributeReported(event):
 
     last_states[key] = value
 
-    send({
-        "state_update": {
-            "mac_address": str(event.device_ieee),
-            "endpoint": event.endpoint_id,
-            "cluster": event.cluster_id,
-            "data": {
-                "attribute": event.attribute_id,
-                "value": value
-            }
-        }
-    })
+    sendAttributeState(
+        str(event.device_ieee),
+        event.endpoint_id,
+        event.cluster_id,
+        event.attribute_id,
+        value
+    )
 
 
 def listenToCluster(cluster):
@@ -144,20 +156,25 @@ async def sendCommand(app, data):
         if not isinstance(attributes, list):
             attributes = [attributes]
 
-        response = await cluster.read_attributes(
-            attributes
-        )
+        successful, failed = await cluster.read_attributes(attributes)
+        synchronous = data.get("synchronous", False)
+        mac_address = str(device.ieee)
+        endpoint = data["endpoint"]
+        cluster_id = data["cluster"]
 
-        send({
-            "synchronous_state_update"
-            if data.get("synchronous", False)
-            else "state_update": {
-                "mac_address": str(device.ieee),
-                "endpoint": data["endpoint"],
-                "cluster": data["cluster"],
-                "data": jsonValue(response)
-            }
-        })
+        for attribute, raw_value in successful.items():
+            value = jsonValue(raw_value)
+
+            if not synchronous:
+                # Keep report deduplication consistent with the last published value.
+                last_states[(mac_address, endpoint, cluster_id, attribute)] = value
+
+            sendAttributeState(
+                mac_address, endpoint, cluster_id, attribute, value, synchronous
+            )
+
+        if failed or any(attribute not in successful for attribute in attributes):
+            raise ValueError(f"Attribute read failed: {failed}")
 
         return
 

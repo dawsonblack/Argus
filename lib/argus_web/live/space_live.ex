@@ -21,7 +21,7 @@ defmodule ArgusWeb.SpaceLive do
     if connected?(socket) do
       Enum.each(space.appliances, fn appliance ->
         IO.puts("Subscribing to appliance:#{appliance.mac_address}")
-        Phoenix.PubSub.subscribe(Argus.PubSub, "appliance:#{appliance.mac_address}")
+        Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(appliance.mac_address))
 
         Enum.each(Homes.list_commands_of_type_in_appliance(appliance, "read"), fn command ->
           CommandPipeline.read_payload(appliance, command.name) |> CommandPipeline.send_command_to_device()
@@ -51,7 +51,7 @@ defmodule ArgusWeb.SpaceLive do
     old_ids = MapSet.new(socket.assigns.space.appliances, & &1.id)
     if connected?(socket) do
       for appliance <- space.appliances, not MapSet.member?(old_ids, appliance.id) do
-        Phoenix.PubSub.subscribe(Argus.PubSub, "appliance:#{appliance.mac_address}")
+        Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(appliance.mac_address))
       end
     end
     {:noreply, assign(socket, space: space, show_add_form: false)}
@@ -67,7 +67,9 @@ defmodule ArgusWeb.SpaceLive do
   end
 
   def handle_info({:state_update, %{"mac_address" => mac} = state}, socket) do
-    case Enum.find(socket.assigns.space.appliances, &(&1.mac_address == mac)) do
+    case Enum.find(socket.assigns.space.appliances, fn appliance ->
+      String.downcase(appliance.mac_address) == String.downcase(mac)
+    end) do
       nil -> :ok
       appliance -> send_update(appliance_component(appliance), id: appliance.slug, state_update: state)
     end

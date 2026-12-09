@@ -125,7 +125,8 @@ Homes.create_appliance_command(coffee_station_light,
       command_type: "read",
       cluster: 6,
       endpoint: 1,
-      command: [["static", 0x0000]]})
+      attribute: 0x0000,
+      command: [["lookup", [[0, "off"], [1, "on"], [false, "off"], [true, "on"]]]]})
 
 
 

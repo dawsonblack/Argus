@@ -3,6 +3,7 @@ defmodule ArgusWeb.StewardInterfaceTest do
   import Phoenix.LiveViewTest
   alias Argus.Chat
   alias Argus.Homes
+  alias Argus.DeviceCommunication.{CommandPipeline, ZigbeeWorker}
   alias ArgusWeb.ApplianceControls
   alias ArgusWeb.StewardComponents
 
@@ -59,7 +60,7 @@ defmodule ArgusWeb.StewardInterfaceTest do
             })
         end
 
-        :ok = Phoenix.PubSub.subscribe(Argus.PubSub, "appliance:#{appliance.mac_address}")
+        :ok = Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(appliance.mac_address))
         appliance
       end
 
@@ -75,6 +76,63 @@ defmodule ArgusWeb.StewardInterfaceTest do
     end
   end
 
+  test "Zigbee reads and reports update power across address casing", %{conn: conn} do
+    {:ok, home} = Homes.create_home(%{name: "Test residence", address: "Test address"})
+    {:ok, space} = Homes.create_space(home, %{name: "Kitchen"})
+    {:ok, appliance} = Homes.create_appliance(space, %{
+      name: "Coffee station light",
+      mac_address: "AA:BB:CC:DD:EE:FF:00:11",
+      protocol: "zigbee",
+      type: :switch
+    })
+
+    {:ok, _} = Homes.create_appliance_command(appliance, %{
+      name: "power",
+      command_type: "read",
+      endpoint: 1,
+      cluster: 6,
+      attribute: 0,
+      command: [["lookup", [[0, "off"], [1, "on"]]]]
+    })
+
+    for {name, command} <- [{"on", 1}, {"off", 0}] do
+      {:ok, _} = Homes.create_appliance_command(appliance, %{
+        name: name,
+        command_type: "write",
+        endpoint: 1,
+        cluster: 6,
+        command: [["static", command]]
+      })
+    end
+
+    topic = CommandPipeline.appliance_topic(appliance.mac_address)
+    :ok = Phoenix.PubSub.subscribe(Argus.PubSub, topic)
+    {:ok, view, html} = live(conn, ~p"/homes/#{home.slug}/#{space.slug}")
+    assert html =~ "Unknown"
+
+    assert_receive {:send_command, %{command_type: "read", command: 0, endpoint: 1, cluster: 6, mac_address: address}}
+    assert address == appliance.mac_address
+
+    state = %{
+      "mac_address" => String.downcase(address),
+      "endpoint" => 1,
+      "cluster" => 6,
+      "data" => %{"attribute" => 0, "value" => 0}
+    }
+
+    assert render_after_zigbee_report(view, state) =~ "Last reported: Off"
+
+    view |> element("#appliance-#{appliance.slug} button[phx-value-power='on']") |> render_click()
+    assert render(view) =~ "On requested"
+
+    assert render_after_zigbee_report(view, state) =~ "On requested"
+
+    state = put_in(state, ["data", "value"], 1)
+    html = render_after_zigbee_report(view, state)
+    assert html =~ "Last reported: On"
+    refute html =~ "On requested"
+  end
+
   test "power component does not display unknown as off or a request as confirmed" do
     appliance = %{name: "Lamp", protocol: "zigbee", type: :switch, appliance_commands: [%{name: "on", command_type: "write"}, %{name: "off", command_type: "write"}]}
     attrs = %{appliance: appliance, power: nil, requested_power: nil, myself: %Phoenix.LiveComponent.CID{cid: 1}}
@@ -86,5 +144,11 @@ defmodule ArgusWeb.StewardInterfaceTest do
     assert html =~ "Last reported: Off"
     refute ApplianceControls.has_command?([%{name: "on", command_type: "read"}], "on")
     assert StewardComponents.space_icon("Living room") == "sofa"
+  end
+  defp render_after_zigbee_report(view, report) do
+    ZigbeeWorker.handle_daemon_info(%{"state_update" => report}, %{})
+    # SpaceLive queues a separate component update when it receives a report.
+    :sys.get_state(view.pid)
+    render(view)
   end
 end
