@@ -7,13 +7,13 @@ defmodule ArgusWeb.ApplianceSwitchSliderLive do
   defdelegate update(assigns, socket), to: ApplianceControls
 
   def handle_event("adjust_volume", %{"direction" => direction}, socket) when direction in ["up", "down"] do
-    current = socket.assigns.requested_volume || socket.assigns.volume
+    current = ApplianceControls.effective_value(socket, "volume")
     if is_integer(current) and ApplianceControls.has_command?(socket.assigns.appliance.appliance_commands, "volume") do
       step = if direction == "up", do: 5, else: -5
       volume = current |> Kernel.+(step) |> max(0) |> min(100)
       CommandPipeline.write_payload(socket.assigns.appliance, "volume", "write", volume)
       |> CommandPipeline.send_command_to_device()
-      {:noreply, assign(socket, :requested_volume, volume)}
+      {:noreply, ApplianceControls.request_property(socket, "volume", volume)}
     else
       {:noreply, socket}
     end
@@ -23,6 +23,13 @@ defmodule ArgusWeb.ApplianceSwitchSliderLive do
   def handle_event(event, params, socket), do: ApplianceControls.handle_event(event, params, socket)
 
   def render(assigns) do
+    assigns =
+      assign(assigns,
+        power: Map.get(assigns.reported, "power"),
+        requested_power: Map.get(assigns.requested, "power"),
+        volume: Map.get(assigns.reported, "volume"),
+        requested_volume: Map.get(assigns.requested, "volume")
+      )
     ~H"""
     <article id={"appliance-#{@appliance.slug}"} class={["appliance-card", @power == "on" && "appliance-on"]}>
       <ApplianceControls.power_controls appliance={@appliance} power={@power} requested_power={@requested_power} myself={@myself}/>

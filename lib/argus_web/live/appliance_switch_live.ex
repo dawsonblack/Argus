@@ -6,6 +6,11 @@ defmodule ArgusWeb.ApplianceSwitchLive do
   defdelegate handle_event(event, params, socket), to: ApplianceControls
 
   def render(assigns) do
+    assigns =
+      assign(assigns,
+        power: Map.get(assigns.reported, "power"),
+        requested_power: Map.get(assigns.requested, "power")
+      )
     ~H"""
     <article id={"appliance-#{@appliance.slug}"} class={["appliance-card", @power == "on" && "appliance-on"]}>
       <ApplianceControls.power_controls appliance={@appliance} power={@power} requested_power={@requested_power} myself={@myself}/>

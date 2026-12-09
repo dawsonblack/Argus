@@ -9,34 +9,21 @@ defmodule ArgusWeb.ApplianceControls do
     socket =
       socket
       |> assign(assigns)
-      |> assign_new(:power, fn -> nil end)
-      |> assign_new(:volume, fn -> nil end)
-      |> assign_new(:requested_power, fn -> nil end)
-      |> assign_new(:requested_volume, fn -> nil end)
+      |> assign_new(:reported, fn -> %{} end)
+      |> assign_new(:requested, fn -> %{} end)
       |> assign(:_read_index, Enum.group_by(read_cmds, & &1.uuid))
-      |> assign(:_read_commands, read_cmds)
     {:ok, socket}
   end
 
-  # Keep Bluetooth read interpretation. Handle only explicitly configured Zigbee
-  # On/Off cluster attribute reports; other attributes stay unknown.
-  def update(response = %{state_update: %{"uuid" => uuid}}, socket) do
-    read_cmds = Map.get(socket.assigns[:_read_index] || %{}, uuid, [])
-    socket = Enum.reduce(read_cmds, socket, fn cmd, s ->
-      case cmd.name do
-        "power" ->
-          case CommandPipeline.interpret_read(response, cmd.command) do
-            value when value in ["on", "off"] -> assign(s, power: value, requested_power: nil)
-            _ -> s
-          end
-        "volume" ->
-          case CommandPipeline.interpret_read(response, cmd.command) do
-            value when is_integer(value) and value >= 0 and value <= 100 -> assign(s, volume: value, requested_volume: nil)
-            _ -> s
-          end
-        _ -> s
-      end
-    end)
+  def update(response = %{state_update: %{"uuid" => uuid}}, socket) when is_binary(uuid) do
+    read_cmds = Map.get(socket.assigns._read_index, uuid, [])
+    socket =
+      Enum.reduce(read_cmds, socket, fn cmd, s ->
+        value = CommandPipeline.interpret_read(response, cmd.command)
+
+        update_reported_property(s, cmd.name, value)
+      end)
+
     {:ok, socket}
   end
 
@@ -56,16 +43,17 @@ defmodule ArgusWeb.ApplianceControls do
   def update(assigns, socket), do: {:ok, assign(socket, assigns)}
 
   def handle_event("toggle_power", _params, socket) do
-    current = socket.assigns.requested_power || socket.assigns.power
+    current = effective_value(socket, "power")
     next = if current == "on", do: "off", else: "on"
-    handle_event("set_power", %{"power" => next}, socket)
+
+    handle_event("set_power", %{"value" => next}, socket)
   end
 
   def handle_event("set_power", %{"power" => next}, socket) when next in ["on", "off"] do
     if has_command?(socket.assigns.appliance.appliance_commands, next) do
       CommandPipeline.write_payload(socket.assigns.appliance, next, "write")
       |> CommandPipeline.send_command_to_device()
-      {:noreply, assign(socket, :requested_power, next)}
+      {:noreply, request_property(socket, "power", next)}
     else
       {:noreply, socket}
     end
@@ -96,6 +84,38 @@ defmodule ArgusWeb.ApplianceControls do
     </div>
     <p class="control-caption" :if={not (has_command?(@appliance.appliance_commands, "on") and has_command?(@appliance.appliance_commands, "off"))}>No on/off commands configured.</p>
     """
+  end
+
+  def request_property(socket, property, value) do
+    assign(
+      socket,
+      :requested,
+      Map.put(socket.assigns.requested, property, value)
+    )
+  end
+
+  def effective_value(socket, property) do
+    Map.get(
+      socket.assigns.requested,
+      property,
+      Map.get(socket.assigns.reported, property)
+    )
+  end
+
+  defp update_reported_property(socket, property, value) do
+    reported =
+      Map.put(socket.assigns.reported, property, value)
+
+    requested =
+      case Map.fetch(socket.assigns.requested, property) do
+        {:ok, ^value} ->
+          Map.delete(socket.assigns.requested, property)
+
+        _ ->
+          socket.assigns.requested
+      end
+
+    assign(socket, reported: reported, requested: requested)
   end
 
   def has_command?(commands, name), do: Enum.any?(commands, &(&1.name == name and &1.command_type == "write"))
