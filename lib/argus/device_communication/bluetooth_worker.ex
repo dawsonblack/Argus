@@ -30,8 +30,8 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
 
     Port.command(port, init_payload)
 
-    Phoenix.PubSub.subscribe(Argus.PubSub, "appliance:#{appliance.mac_address}")
-    Phoenix.PubSub.subscribe(Argus.PubSub, "appliance-sync:#{appliance.mac_address}")
+    Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(appliance.mac_address))
+    Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.synchronous_appliance_topic(appliance.mac_address))
 
     {:ok, %{appliance: appliance, port: port, connection: "connected"}}
   end
@@ -40,7 +40,7 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
-      "appliance:#{state.appliance.mac_address}",
+      CommandPipeline.appliance_topic(state.appliance.mac_address),
       {:error, "Device is not connected"}
     )
     {:noreply, state}
@@ -64,7 +64,7 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
-      "appliance:#{appliance.mac_address}",
+      CommandPipeline.appliance_topic(appliance.mac_address),
       {:connection, "disconnected"}
     )
     {:noreply, %{state | connection: "disconnected"}}
@@ -81,7 +81,7 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
-      "appliance-sync:#{appliance.mac_address}",
+      CommandPipeline.synchronous_appliance_topic(appliance.mac_address),
       {:state_update, state_update}
     )
     {:noreply, state}
@@ -92,7 +92,7 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
-      "appliance:#{appliance.mac_address}",
+      CommandPipeline.appliance_topic(appliance.mac_address),
       {:state_update, state_update}
     )
     {:noreply, state}
@@ -102,7 +102,7 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
-      "appliance:#{appliance.mac_address}",
+      CommandPipeline.appliance_topic(appliance.mac_address),
       {:connection, connection}
     )
     {:noreply, %{state | connection: connection}}
@@ -112,7 +112,7 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
-      "appliance:#{appliance.mac_address}",
+      CommandPipeline.appliance_topic(appliance.mac_address),
       {:error, error_msg}
     )
     {:noreply, state}

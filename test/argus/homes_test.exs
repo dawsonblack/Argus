@@ -133,12 +133,13 @@ defmodule Argus.HomesTest do
       {:ok, home} = Homes.create_home(%{name: "home", address: "address"})
       {:ok, space} = Homes.create_space(home, %{name: "space"})
 
-      attrs = %{name: "appliance name", mac_address: "mac"}
+      attrs = %{name: "appliance name", mac_address: "mac", protocol: "bluetooth"}
 
       assert {:ok, %Appliance{} = appliance} = Homes.create_appliance(home, attrs)
       assert appliance.name == "appliance name"
       assert appliance.mac_address == "mac"
       assert appliance.slug == "appliance-name"
+      assert appliance.protocol == "bluetooth"
       assert appliance.home_id == home.id
       assert appliance.space_id == nil
 
@@ -146,6 +147,7 @@ defmodule Argus.HomesTest do
       assert appliance.name == "appliance name"
       assert appliance.mac_address == "mac"
       assert appliance.slug == "appliance-name"
+      assert appliance.protocol == "bluetooth"
       assert appliance.home_id == nil
       assert appliance.space_id == space.id
     end
@@ -155,10 +157,10 @@ defmodule Argus.HomesTest do
       {:ok, home} = Homes.create_home(%{name: "home", address: "address"})
       {:ok, space} = Homes.create_space(home, %{name: "space"})
 
-      attrs = %{name: "appliance name", mac_address: nil}
+      attrs = %{name: "appliance name", mac_address: nil, protocol: "bluetooth"}
       assert {:error, %Ecto.Changeset{}} = Homes.create_appliance(space, attrs)
 
-      attrs = %{name: nil, mac_address: "mac"}
+      attrs = %{name: nil, mac_address: "mac", protocol: "bluetooth"}
       assert {:error, %Ecto.Changeset{}} = Homes.create_appliance(space, attrs)
     end
 
@@ -167,8 +169,8 @@ defmodule Argus.HomesTest do
       {:ok, home} = Homes.create_home(%{name: "home", address: "address"})
       {:ok, space} = Homes.create_space(home, %{name: "space"})
 
-      attrs = %{name: "appliance name", mac_address: "mac"}
-      attrs2 = %{name: "APPLIANCE_NaMe", mac_address: "mac"}
+      attrs = %{name: "appliance name", mac_address: "mac", protocol: "bluetooth"}
+      attrs2 = %{name: "APPLIANCE_NaMe", mac_address: "mac", protocol: "bluetooth"}
       {:ok, _space} = Homes.create_appliance(home, attrs)
       {:ok, _space} = Homes.create_appliance(space, attrs)
 
@@ -186,10 +188,9 @@ defmodule Argus.HomesTest do
       {:ok, space1} = Homes.create_space(home1, %{name: "space 1"})
       {:ok, space2} = Homes.create_space(home1, %{name: "space 2"})
 
-      attrs = %{name: "appliance name", mac_address: "mac"}
+      attrs = %{name: "appliance name", mac_address: "mac", protocol: "bluetooth"}
       {:ok, _} = Homes.create_appliance(home1, attrs)
       {:ok, _} = Homes.create_appliance(space1, attrs)
-
 
       {:ok, appliance1} = Homes.create_appliance(home2, attrs)
       assert appliance1.name == "appliance name"
@@ -214,21 +215,20 @@ defmodule Argus.HomesTest do
 
     test "create an appliance command with valid data" do
       {:ok, home} = Homes.create_home(%{name: "home", address: "address"})
-      {:ok, appliance} = Homes.create_appliance(home, %{name: "appliance", mac_address: "mac"})
+      {:ok, appliance} = Homes.create_appliance(home, %{name: "appliance", mac_address: "mac", protocol: "bluetooth"})
 
       attrs = %{name: "appliance command name", command_type: "lifecycle", command: ["static", [1]], uuid: "uuid"}
       assert {:ok, %ApplianceCommand{} = appliance_command} = Homes.create_appliance_command(appliance, attrs)
 
       assert appliance_command.name == "appliance command name"
       assert appliance_command.command == Jason.encode!(["static", [1]])
-      assert appliance_command.protocol == "bluetooth"
       assert appliance_command.appliance_id == appliance.id
     end
 
 
     test "create an appliance command with missing column inputs" do
       {:ok, home} = Homes.create_home(%{name: "home", address: "address"})
-      {:ok, appliance} = Homes.create_appliance(home, %{name: "appliance", mac_address: "mac"})
+      {:ok, appliance} = Homes.create_appliance(home, %{name: "appliance", mac_address: "mac", protocol: "bluetooth"})
 
       attrs = %{name: nil, command_type: "write", command: "a command", uuid: "uuid", protocol: "bluetooth"}
       assert {:error, %Ecto.Changeset{}} = Homes.create_appliance_command(appliance, attrs)
@@ -237,9 +237,6 @@ defmodule Argus.HomesTest do
       assert {:error, %Ecto.Changeset{}} = Homes.create_appliance_command(appliance, attrs)
 
       attrs = %{name: "appliance command name", command_type: "read", command: nil, uuid: "uuid", protocol: "bluetooth"}
-      assert {:error, %Ecto.Changeset{}} = Homes.create_appliance_command(appliance, attrs)
-
-      attrs = %{name: "appliance command name", command_type: "read", command: "a command", uuid: "uuid", protocol: nil}
       assert {:error, %Ecto.Changeset{}} = Homes.create_appliance_command(appliance, attrs)
     end
   end

@@ -1,4 +1,5 @@
 defmodule Argus.DeviceCommunication.CommandPipeline do
+  require Logger
 
   def write_payload(appliance, command_name, command_type, user_input \\ nil)
 
@@ -60,7 +61,8 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
       mac_address: appliance.mac_address,
       cluster: cmd.cluster,
       endpoint: cmd.endpoint,
-      command: "read"
+      command_type: "read",
+      command: cmd.attribute
     }
   end
 
@@ -72,15 +74,76 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
   end
 
   def interpret_read(%{state_update: %{"data" => data}}, command) do
-    command
-    |> Jason.decode!()
-    |> rf_command(data)
+    decode_value(command, data)
   end
 
   def interpret_read(response, _command), do: response
 
+  @doc "Interprets a device report using the appliance's configured read commands."
+  def read_updates(appliance, read_commands, state) do
+    protocol = appliance.protocol
+
+    case read_source(protocol, state) do
+      {:ok, source, raw_value} ->
+        read_commands
+        |> Enum.filter(fn command ->
+          command.command_type == "read" and command_source(protocol, command) == source
+        end)
+        |> Enum.reduce(%{}, fn command, properties ->
+          case interpret_property(command, raw_value) do
+            nil -> properties
+            value -> Map.put(properties, command.name, value)
+          end
+        end)
+
+      :error ->
+        %{}
+    end
+  end
+
+  defp read_source("bluetooth", %{"uuid" => uuid, "data" => value}) when is_binary(uuid) do
+    {:ok, String.downcase(uuid), value}
+  end
+
+  defp read_source("zigbee", %{
+         "endpoint" => endpoint,
+         "cluster" => cluster,
+         "data" => %{"attribute" => attribute, "value" => value}
+       }) when is_integer(endpoint) and is_integer(cluster) and is_integer(attribute) do
+    {:ok, {endpoint, cluster, attribute}, value}
+  end
+
+  defp read_source(_, _), do: :error
+
+  defp command_source("bluetooth", %{uuid: uuid}) when is_binary(uuid), do: String.downcase(uuid)
+
+  defp command_source("zigbee", command) do
+    {command.endpoint, command.cluster, command.attribute}
+  end
+
+  defp command_source(_, _), do: nil
+
+  defp interpret_property(command, raw_value) do
+    decode_value(command.command, raw_value)
+  rescue
+    error ->
+      Logger.warning(
+        "Could not interpret appliance property #{command.name}: #{Exception.message(error)}"
+      )
+      nil
+  end
+
+  defp decode_value(command, raw_value) do
+    command
+    |> Jason.decode!()
+    |> rf_command(raw_value)
+  end
+
+  def appliance_topic(mac_address), do: "appliance:#{String.downcase(mac_address)}"
+  def synchronous_appliance_topic(mac_address), do: "appliance-sync:#{String.downcase(mac_address)}"
+
   def send_command_to_device(payload) do
-    topic = "appliance:#{payload.mac_address}"
+    topic = appliance_topic(payload.mac_address)
     #:ok = Phoenix.PubSub.subscribe(Argus.PubSub, topic)
 
     :ok = Phoenix.PubSub.broadcast_from(
@@ -93,7 +156,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
 
   def send_command_to_device_synchronously(payload) do
     IO.puts("SEND COMMAND SYNCHRONOUSLY CALLED")
-    topic = "appliance-sync:#{payload.mac_address}"
+    topic = synchronous_appliance_topic(payload.mac_address)
     :ok = Phoenix.PubSub.subscribe(Argus.PubSub, topic)
 
     :ok = Phoenix.PubSub.broadcast_from(
@@ -155,6 +218,11 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
   defp ops do
     %{
       "static"   => fn [_, b]    -> b end,
+      "lookup"   => fn [value, pairs] ->
+        pairs
+        |> Map.new(fn [key, result] -> {key, result} end)
+        |> Map.get(value)
+      end,
 
       "add"      => fn [a, b]    -> a + b end,
       "sub"      => fn [a, b]    -> a - b end,

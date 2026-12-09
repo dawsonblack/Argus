@@ -50,17 +50,18 @@ Hooks.VolumeSlider = {
 
 Hooks.ScrollBottom = {
   mounted() { this.scroll() },
-  updated() { this.scroll() },
+  beforeUpdate() {
+    this.follow = this.el.scrollHeight - this.el.scrollTop - this.el.clientHeight < 100
+  },
+  updated() { if (this.follow) this.scroll() },
   scroll() {
-    requestAnimationFrame(() => {
-      const el = this.el
-      el.scrollTop = el.scrollHeight
-    })
+    requestAnimationFrame(() => { this.el.scrollTop = this.el.scrollHeight })
   }
 }
 
 Hooks.EnterToSend = {
   mounted() {
+    this.handleEvent("argus:sent", ({text}) => { if (this.el.value === text) this.el.value = ""; this.el.focus() })
     this.el.addEventListener("keydown", (e) => {
       // Don't interfere with IME composition (e.g., Japanese)
       if (e.isComposing) return
@@ -92,7 +93,7 @@ let liveSocket = new LiveSocket("/live", Socket, {
 })
 
 // Show progress bar on live navigation and form submits
-topbar.config({barColors: {0: "#29d"}, shadowColor: "rgba(0, 0, 0, .3)"})
+topbar.config({barColors: {0: "#c5a477"}, shadowColor: "rgba(0, 0, 0, .3)"})
 window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
 window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 

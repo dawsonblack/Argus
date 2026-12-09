@@ -74,7 +74,30 @@ defmodule Argus.Assistant.Tools do
   end
 
   def execute_tool_calls(tool_calls) do
-    Enum.each(tool_calls, &execute_tool_call/1)
+    Enum.each(tool_calls, fn call ->
+      id = System.unique_integer([:positive, :monotonic])
+      name = get_in(call, ["function", "name"])
+      title = case name do
+        "control_appliance" -> "Appliance control"
+        "evaluate_math" -> "Mathematical evaluation"
+        _ -> "Unrecognized tool"
+      end
+      time = DateTime.utc_now()
+      publish_tool(%{id: id, title: title, time: time, status: :running, detail: "Processing tool request"})
+      result = execute_tool_call(call)
+      {status, detail} = case {name, result} do
+        {"control_appliance", %{"ok" => true} = data} ->
+          {:dispatched, "#{data["appliance"]} · #{data["command"]}#{if is_nil(data["value"]), do: "", else: " · #{data["value"]}"}"}
+        {"control_appliance", %{"ok" => false, "error" => error}} -> {:failed, to_string(error)}
+        {"evaluate_math", _} -> {:unavailable, "The tool is defined but has no execution implementation."}
+        _ -> {:unavailable, "No matching tool implementation."}
+      end
+      publish_tool(%{id: id, title: title, time: time, status: status, detail: detail})
+    end)
+  end
+
+  defp publish_tool(event) do
+    Phoenix.PubSub.broadcast(Argus.PubSub, "chat:global", {:assistant_tool, event})
   end
 
   def execute_tool_call(%{

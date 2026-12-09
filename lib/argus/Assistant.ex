@@ -28,11 +28,15 @@ defmodule Argus.Assistant do
       {_, reply} -> reply
     end
 
-    case Chat.create_message(%{sender: "assistant", modality: message[:modality], text: reply}) do
-      {:ok, reply} ->
-        Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_message, reply})
-      _other ->
-        Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :error})
+    if reply == :tool_only do
+      Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :idle})
+    else
+      case Chat.create_message(%{sender: "assistant", modality: message[:modality], text: reply}) do
+        {:ok, reply} ->
+          Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_message, reply})
+        _other ->
+          Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :error})
+      end
     end
 
     {:noreply, state}
