@@ -26,24 +26,20 @@ defmodule Argus.Assistant do
         }
       end)
 
-    {:ok, response} = LLM.prompt_argus_llm(message[:text], history)
 
-    tool_calls =
-      (response["tool_calls"])
-      |> Enum.with_index()
-      |> Enum.map(fn {call, position} ->
-        %{
-          name: call["function"]["name"],
-          arguments: call["function"]["arguments"],
-          result: call["result"],
-          position: position
-        }
-      end)
+    with {:ok, response} <- LLM.prompt_argus_llm(message[:text], history),
+         {:ok, reply} <- Chat.create_message(%{
+           sender: "assistant",
+           modality: message[:modality],
+           text: response["content"],
+           thinking: response["thinking"],
+           tool_calls: prepare_tool_calls(response["tool_calls"])
+         }) do
+      Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_message, reply})
 
-    case Chat.create_message(%{sender: "assistant", modality: message[:modality], text: response["content"], thinking: response["thinking"], tool_calls: tool_calls}) do
-      {:ok, reply} ->
-        Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_message, reply})
-      _other ->
+    else
+      {:error, reason} ->
+        IO.inspect(reason, label: "ASSISTANT ERROR")
         Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :error})
     end
 
@@ -51,4 +47,17 @@ defmodule Argus.Assistant do
   end
 
   def handle_info(_other, state), do: {:noreply, state}
+
+  defp prepare_tool_calls(calls) do
+    calls
+    |> Enum.with_index()
+    |> Enum.map(fn {call, position} ->
+      %{
+        name: call["function"]["name"],
+        arguments: call["function"]["arguments"],
+        result: call["result"],
+        position: position
+      }
+    end)
+  end
 end
