@@ -169,7 +169,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
 
     response =
       receive do
-        msg -> msg
+        {:state_update, _} = msg -> msg
       after
         5000 -> :timeout
       end

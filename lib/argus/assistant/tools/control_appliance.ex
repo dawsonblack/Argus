@@ -33,11 +33,8 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
   def control_appliance(arguments, home_slug \\ "house")
   def control_appliance(arguments, home_slug) when is_map(arguments) do
     with {:ok, request} <- normalize_request(arguments),
-         {:ok, home} <- get_home(home_slug),
-         {:ok, appliances} <- load_home_appliances(home),
-         {:ok, appliance_candidates} <- find_appliance_candidates(appliances, request.query),
-         {:ok, appliance_candidates} <- disambiguate_by_space(appliance_candidates, home, request.space),
-         {:ok, appliance, command} <- resolve_write_command(appliance_candidates, request.action, request.property),
+         {:ok, appliance_candidates} <- resolve_appliance_candidates(home_slug, request),
+         {:ok, appliance, command} <- resolve_command(appliance_candidates, command_query(request.action, request.property), "write"),
          {:ok, value} <- validate_value(command, request.value),
          {:ok, payload} <- build_payload(appliance, command, value),
          :ok <- CommandPipeline.send_command_to_device(payload) do
@@ -62,6 +59,72 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
       "ok" => false,
       "error" => "Tool arguments must be an object."
     }
+  end
+
+  def read_appliance(arguments, home_slug \\ "house")
+  def read_appliance(arguments, home_slug) when is_map(arguments) do
+    request = %{
+      query: clean_string(arguments["query"]),
+      space: clean_nullable_string(arguments["space"]),
+      property: clean_string(arguments["property"])
+    }
+
+    with {:ok, request} <- validate_read_request(request),
+        {:ok, candidates} <- resolve_appliance_candidates(home_slug, request),
+        {:ok, appliance, command} <-
+          resolve_command(candidates, request.property, "read"),
+        {:ok, value} <- read_value(appliance, command) do
+      %{
+        "ok" => true,
+        "appliance_id" => appliance.id,
+        "appliance" => appliance.name,
+        "command" => command.name,
+        "value" => value
+      }
+    else
+      {:error, reason} ->
+        %{"ok" => false, "error" => format_error(reason)}
+    end
+  end
+
+  def read_appliance(_arguments, _home_slug) do
+    %{
+      "ok" => false,
+      "error" => "Tool arguments must be an object."
+    }
+  end
+
+  defp read_value(appliance, command) do
+    payload = CommandPipeline.read_payload(appliance, command.name)
+
+    case CommandPipeline.send_command_to_device_synchronously(payload) do
+      {:state_update, state} ->
+        case CommandPipeline.read_updates(appliance, [command], state)
+            |> Map.fetch(command.name) do
+          {:ok, value} -> {:ok, value}
+          :error -> {:error, :read_failed}
+        end
+
+      :timeout ->
+        {:error, :read_timeout}
+    end
+  end
+
+  defp validate_read_request(%{query: nil}),
+    do: {:error, :missing_query}
+
+  defp validate_read_request(%{property: nil}),
+    do: {:error, :missing_property}
+
+  defp validate_read_request(request),
+    do: {:ok, request}
+
+  defp resolve_appliance_candidates(home_slug, request) do
+    with {:ok, home} <- get_home(home_slug),
+        {:ok, appliances} <- load_home_appliances(home),
+        {:ok, candidates} <- find_appliance_candidates(appliances, request.query) do
+      disambiguate_by_space(candidates, home, request.space)
+    end
   end
 
   # Request normalization
@@ -249,12 +312,12 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
 
   # Command resolution
 
-  defp resolve_write_command(appliance_candidates, action, property) do
+  defp resolve_command(appliance_candidates, command_query, command_type) do
     command_candidates =
       appliance_candidates
       |> Enum.flat_map(fn %{item: appliance, score: appliance_score} ->
         appliance.appliance_commands
-        |> Enum.filter(&(&1.command_type == "write"))
+        |> Enum.filter(&(&1.command_type == command_type))
         |> Enum.map(fn command ->
           %{
             appliance: appliance,
@@ -265,10 +328,9 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
       end)
 
     if command_candidates == [] do
-      {:error, :no_write_commands}
-    else
-      command_query = command_query(action, property)
+      {:error, {:no_commands, command_type}}
 
+    else
       with {:ok, ranked} <-
              rank_semantically(command_candidates, command_query, fn candidate ->
                command_search_text(candidate.command)
@@ -514,8 +576,11 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
   # back to the language model.
   defp format_error(:missing_query), do: "No appliance query was provided."
   defp format_error(:missing_action), do: "No appliance action was provided."
+  defp format_error(:missing_property), do: "No appliance property was provided."
+  defp format_error(:read_failed), do: "Could not interpret the appliance response."
+  defp format_error(:read_timeout), do: "The appliance did not respond."
   defp format_error(:no_appliances), do: "This home has no appliances."
-  defp format_error(:no_write_commands), do: "No matching appliance has write commands."
+  defp format_error({:no_commands, type}), do: "No matching appliance has #{type} commands."
   defp format_error(:ambiguous_appliance_command), do: "The appliance command is ambiguous."
   defp format_error(:embedding_count_mismatch), do: "Embedding results did not match the requested inputs."
   defp format_error(:value_required), do: "The selected command requires a value."
@@ -542,7 +607,7 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
     do: "Space #{inspect(space)} excluded every appliance candidate."
 
   defp format_error({:command_not_found, query}),
-    do: "No write command matched #{inspect(query)}."
+    do: "No command matched #{inspect(query)}."
 
   defp format_error({:value_below_minimum, value, minimum}),
     do: "Value #{inspect(value)} is below the command minimum of #{inspect(minimum)}."

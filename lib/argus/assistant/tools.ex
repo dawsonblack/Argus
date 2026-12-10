@@ -4,6 +4,7 @@ defmodule Argus.Assistant.Tools do
   def definitions do
     [
       control_appliance_definition(),
+      read_appliance_definition(),
       evaluate_math_definition()
     ]
   end
@@ -51,6 +52,36 @@ defmodule Argus.Assistant.Tools do
       }
   end
 
+  def read_appliance_definition do
+    %{
+      "type" => "function",
+      "function" => %{
+        "name" => "read_appliance",
+        "description" =>
+          "Retrieve the current state or value of an appliance property. Do not guess the property's value.",
+        "parameters" => %{
+          "type" => "object",
+          "properties" => %{
+            "query" => %{
+              "type" => "string",
+              "description" => "A description identifying the appliance."
+            },
+            "space" => %{
+              "type" => ["string", "null"],
+              "description" => "The relevant space or room, if known."
+            },
+            "property" => %{
+              "type" => "string",
+              "description" =>
+                "The property to read, such as power, volume, or temperature."
+            }
+          },
+          "required" => ["query", "space", "property"]
+        }
+      }
+    }
+  end
+
   def evaluate_math_definition do
       %{
         "type" => "function",
@@ -79,6 +110,7 @@ defmodule Argus.Assistant.Tools do
       name = get_in(call, ["function", "name"])
       title = case name do
         "control_appliance" -> "Appliance control"
+        "read_appliance" -> "Appliance read"
         "evaluate_math" -> "Mathematical evaluation"
         _ -> "Unrecognized tool"
       end
@@ -88,7 +120,16 @@ defmodule Argus.Assistant.Tools do
       {status, detail} = case {name, result} do
         {"control_appliance", %{"ok" => true} = data} ->
           {:dispatched, "#{data["appliance"]} · #{data["command"]}#{if is_nil(data["value"]), do: "", else: " · #{data["value"]}"}"}
+
         {"control_appliance", %{"ok" => false, "error" => error}} -> {:failed, to_string(error)}
+
+        {"read_appliance", %{"ok" => true} = data} ->
+          {:finished,
+          "#{data["appliance"]} · #{data["command"]} · #{inspect(data["value"])}"}
+
+        {"read_appliance", %{"ok" => false, "error" => error}} ->
+          {:failed, error}
+
         {"evaluate_math", _} -> {:unavailable, "The tool is defined but has no execution implementation."}
         _ -> {:unavailable, "No matching tool implementation."}
       end
@@ -109,6 +150,15 @@ defmodule Argus.Assistant.Tools do
     arguments
     |> ControlAppliance.control_appliance("house")
     |> IO.inspect(label: "CONTROL APPLIANCE RESULT")
+  end
+
+  def execute_tool_call(%{
+        "function" => %{
+          "name" => "read_appliance",
+          "arguments" => arguments
+        }
+      }) do
+    ControlAppliance.read_appliance(arguments, "house")
   end
 
   def execute_tool_call(%{
