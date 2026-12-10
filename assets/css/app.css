@@ -1187,6 +1187,22 @@ button,select,input,textarea {
   overflow-wrap: anywhere;
 }
 
+.tool-result {
+  display: inline-block;
+  font-size: 11px;
+  color: var(--gold-light);
+  margin-top: 5px;
+}
+
+.tool-failed .tool-result,
+.tool-failed > .argus-icon {
+  color: var(--red);
+}
+
+.tool-unavailable .tool-result {
+  color: var(--muted);
+}
+
 .response-steps {
   display: grid;
   gap: 10px;

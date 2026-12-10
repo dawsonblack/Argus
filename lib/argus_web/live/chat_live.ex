@@ -100,6 +100,7 @@ defmodule ArgusWeb.ChatLive do
   defp tool_status(:dispatched), do: "Dispatched · Not yet confirmed"
   defp tool_status(:unavailable), do: "Not implemented"
   defp tool_status(:failed), do: "Could not execute"
+  defp tool_status(:finished), do: "Finished"
   defp tool_status(_), do: "Finished"
 
   def render(assigns) do
@@ -192,7 +193,7 @@ defmodule ArgusWeb.ChatLive do
   attr :call, :map, required: true
   defp tool_row(assigns) do
     ~H"""
-    <div class="tool-event">
+    <div class={["tool-event", "tool-#{@call.result["status"]}"]}>
       <.glyph name="tool"/>
 
       <div class="tool-body">
@@ -202,7 +203,15 @@ defmodule ArgusWeb.ChatLive do
 
         <strong>{tool_title(@call.name)}</strong>
         <p>{tool_detail(@call.arguments)}</p>
+
+        <p :if={@call.result}>{@call.result["detail"]}</p>
+
+        <span :if={@call.result} class="tool-result">
+          {tool_status(@call.result["status"])}
+        </span>
       </div>
+
+      <.glyph :if={@call.result["status"] == "failed"} name="alert"/>
     </div>
     """
   end

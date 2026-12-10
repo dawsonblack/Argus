@@ -105,7 +105,38 @@ defmodule Argus.Assistant.Tools do
   end
 
   def execute_tool_calls(tool_calls) do
-    Enum.each(tool_calls, &execute_tool_call/1)
+    Enum.map(tool_calls, fn call ->
+      name = get_in(call, ["function", "name"])
+      result = execute_tool_call(call)
+
+      {status, detail} = case {name, result} do
+        {"control_appliance", %{"ok" => true} = data} ->
+          {"dispatched",
+          "#{data["appliance"]} · #{data["command"]}#{if is_nil(data["value"]), do: "", else: " · #{data["value"]}"}"}
+
+        {"control_appliance", %{"ok" => false, "error" => error}} ->
+          {"failed", error}
+
+        {"read_appliance", %{"ok" => true} = data} ->
+          {"finished",
+          "#{data["appliance"]} · #{data["command"]} · #{inspect(data["value"])}"}
+
+        {"read_appliance", %{"ok" => false, "error" => error}} ->
+          {"failed", error}
+
+        {"evaluate_math", _} ->
+          {"unavailable", "The tool is defined but has no execution implementation."}
+
+        _ ->
+          {"unavailable", "No matching tool implementation."}
+      end
+
+      Map.put(call, "result", %{
+        "status" => status,
+        "detail" => detail,
+        "data" => if(is_map(result), do: result)
+      })
+    end)
   end
 
   def execute_tool_call(%{

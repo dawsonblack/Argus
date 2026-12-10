@@ -29,12 +29,13 @@ defmodule Argus.Assistant do
     {:ok, response} = LLM.prompt_argus_llm(message[:text], history)
 
     tool_calls =
-      (response["tool_calls"] || [])
+      (response["tool_calls"])
       |> Enum.with_index()
       |> Enum.map(fn {call, position} ->
         %{
           name: call["function"]["name"],
           arguments: call["function"]["arguments"],
+          result: call["result"],
           position: position
         }
       end)
