@@ -5,6 +5,7 @@ defmodule Argus.Assistant do
   alias Argus.Assistant.LLM
 
   @topic "chat:global"
+  @max_rounds 10
 
   def start_link(_), do: GenServer.start_link(__MODULE__, %{}, name: __MODULE__)
 
@@ -16,25 +17,17 @@ defmodule Argus.Assistant do
   def handle_info({:user_message, message}, state) do
     Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :typing})
 
-    history =
-      Chat.list_recent_messages(4)
+    messages =
+      Chat.list_recent_messages(5)
       |> Enum.drop(-1)
       |> Enum.flat_map(&format_history_message/1)
+      |> Kernel.++([%{"role" => "user", "content" => message[:text]}])
 
-    IO.inspect(history, label: "ASSISTANT HISTORY")
 
+    case run_conversation(messages, message[:modality], @max_rounds) do
+      :ok ->
+        Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :idle})
 
-    with {:ok, response} <- LLM.prompt_argus_llm(message[:text], history),
-         {:ok, reply} <- Chat.create_message(%{
-           sender: "assistant",
-           modality: message[:modality],
-           text: response["content"],
-           thinking: response["thinking"],
-           tool_calls: prepare_tool_calls(response["tool_calls"])
-         }) do
-      Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_message, reply})
-
-    else
       {:error, reason} ->
         IO.inspect(reason, label: "ASSISTANT ERROR")
         Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :error})
@@ -44,6 +37,49 @@ defmodule Argus.Assistant do
   end
 
   def handle_info(_other, state), do: {:noreply, state}
+
+  defp run_conversation(_messages, _modality, 0) do
+    {:error, :max_rounds_reached}
+  end
+
+  defp run_conversation(messages, modality, rounds_remaining) do
+    with {:ok, response} <- LLM.prompt_argus_llm(messages),
+        {:ok, reply} <- save_response(response, modality) do
+      if response["tool_calls"] == [] do
+        :ok
+      else
+        run_conversation(
+          messages ++ format_history_message(reply),
+          modality,
+          rounds_remaining - 1
+        )
+      end
+    end
+  end
+
+  defp save_response(response, modality) do
+    if empty_response?(response) do
+      {:ok, nil}
+    else
+      with {:ok, reply} <- Chat.create_message(%{
+            sender: "assistant",
+            modality: modality,
+            text: response["content"],
+            thinking: response["thinking"],
+            tool_calls: prepare_tool_calls(response["tool_calls"])
+          }) do
+        Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_message, reply})
+
+        {:ok, reply}
+      end
+    end
+  end
+
+  defp empty_response?(response) do
+    String.trim(response["content"] || "") == "" and
+      String.trim(response["thinking"] || "") == "" and
+      response["tool_calls"] == []
+  end
 
   defp prepare_tool_calls(calls) do
     calls

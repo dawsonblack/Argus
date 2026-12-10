@@ -35,7 +35,7 @@ defmodule ArgusWeb.ChatLive do
   def handle_info({:user_message, _message}, socket), do: {:noreply, assign(socket, messages: Chat.list_messages())}
   def handle_info({:assistant_status, :typing}, socket), do: {:noreply, assign(socket, typing: true, error: nil)}
   def handle_info({:assistant_status, :still_waiting}, socket), do: {:noreply, assign(socket, messages: Chat.list_messages(), typing: true)}
-  def handle_info({:assistant_message, %Message{}}, socket), do: {:noreply, assign(socket, messages: Chat.list_messages(), typing: false)}
+  def handle_info({:assistant_message, %Message{}}, socket), do: {:noreply, assign(socket, messages: Chat.list_messages())}
   def handle_info({:assistant_status, :idle}, socket), do: {:noreply, assign(socket, typing: false)}
   def handle_info({:assistant_status, :error}, socket), do: {:noreply, assign(socket, typing: false, error: "Argus could not complete the response. Any dispatched actions may still have occurred.")}
   def handle_info(_other, socket), do: {:noreply, socket}
