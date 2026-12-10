@@ -3,8 +3,6 @@ defmodule Argus.Chat do
   alias Argus.Chat.Message
   alias Argus.Repo
 
-  alias Argus.Chat.Message
-
   def list_messages do
     Message
     |> order_by([m], [asc: m.inserted_at, asc: m.id])

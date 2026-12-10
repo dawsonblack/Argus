@@ -47,8 +47,6 @@ defmodule ArgusWeb.ChatLive do
   defp timestamp(_), do: ""
   defp day(%DateTime{} = time), do: Calendar.strftime(time, "%A, %B %d, %Y")
   defp day(_), do: "Undated"
-  defp sort_time(%DateTime{} = time), do: DateTime.to_unix(time, :microsecond)
-  defp sort_time(_), do: 0
   defp matches?(text, query), do: String.contains?(String.downcase(text || ""), String.downcase(query))
 
   defp timeline(messages, query, modality, sender) do
