@@ -22,21 +22,17 @@ defmodule Argus.Assistant do
       |> Enum.map(fn msg ->
         %{
           "role" => if(msg.sender == "assistant", do: "assistant", else: "user"),
-          "content" => msg.text
+          "content" => msg.text || ""
         }
       end)
 
-    reply = LLM.prompt_argus_llm(message[:text], history) ||  "Something went wrong"
+    {:ok, response} = LLM.prompt_argus_llm(message[:text], history)
 
-    if reply == :tool_only do
-      Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :idle})
-    else
-      case Chat.create_message(%{sender: "assistant", modality: message[:modality], text: reply}) do
-        {:ok, reply} ->
-          Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_message, reply})
-        _other ->
-          Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :error})
-      end
+    case Chat.create_message(%{sender: "assistant", modality: message[:modality], text: response["content"], thinking: response["thinking"]}) do
+      {:ok, reply} ->
+        Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_message, reply})
+      _other ->
+        Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :error})
     end
 
     {:noreply, state}
