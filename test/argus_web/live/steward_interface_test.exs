@@ -23,17 +23,74 @@ defmodule ArgusWeb.StewardInterfaceTest do
     assert has_element?(space_view, "button[phx-click='show_settings']")
   end
 
-  test "chat retains shared authors, modalities, and renders live tool results", %{conn: conn} do
-    {:ok, _} = Chat.create_message(%{sender: "Mel", modality: "spoken", text: "Hello from the kitchen"})
-    {:ok, _} = Chat.create_message(%{sender: "assistant", modality: "typed", text: "I'm here."})
+  test "chat retains shared authors, modalities, and persisted tool results", %{conn: conn} do
+    {:ok, _} = Chat.create_message(%{
+      sender: "Mel",
+      modality: "spoken",
+      text: "Hello from the kitchen"
+    })
+
+    {:ok, _} = Chat.create_message(%{
+      sender: "assistant",
+      modality: "typed",
+      text: "I'm here.",
+      thinking: "I should turn on the lamp.",
+      tool_calls: [
+        %{
+          name: "control_appliance",
+          arguments: %{
+            "query" => "lamp",
+            "action" => "on"
+          },
+          position: 0,
+          result: %{
+            "status" => "dispatched",
+            "detail" => "Lamp · on"
+          }
+        },
+        %{
+          name: "read_appliance",
+          arguments: %{
+            "query" => "lamp",
+            "property" => "power"
+          },
+          position: 1,
+          result: %{
+            "status" => "failed",
+            "detail" => "The appliance did not respond."
+          }
+        }
+      ]
+    })
+
     {:ok, view, html} = live(conn, ~p"/chat")
+
     assert html =~ "Mel"
     assert html =~ "Voice transcription"
     assert html =~ "Originating node not recorded"
     assert html =~ "Argus"
-    send(view.pid, {:assistant_tool, %{id: 1, title: "Appliance control", time: DateTime.utc_now(), status: :dispatched, detail: "Lamp · on"}})
-    assert render(view) =~ "Dispatched · Not yet confirmed"
-    html = view |> form("#conversation-filters", %{query: "", modality: "spoken", sender: "all"}) |> render_change()
+    assert has_element?(view, ".from-argus .message-text", "I'm here.")
+    assert html =~ "I should turn on the lamp."
+    assert html =~ "Lamp · on"
+    assert html =~ "Dispatched · Not yet confirmed"
+    assert html =~ "The appliance did not respond."
+    assert html =~ "Could not execute"
+
+    {:ok, _refreshed_view, refreshed_html} = live(conn, ~p"/chat")
+
+    assert refreshed_html =~ "I should turn on the lamp."
+    assert refreshed_html =~ "Dispatched · Not yet confirmed"
+    assert refreshed_html =~ "Could not execute"
+
+    html =
+      view
+      |> form("#conversation-filters", %{
+        query: "",
+        modality: "spoken",
+        sender: "all"
+      })
+      |> render_change()
+
     assert html =~ "Hello from the kitchen"
     refute html =~ "Lamp · on"
   end
