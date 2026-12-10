@@ -50,7 +50,7 @@ def send(payload):
     )
 
 
-def sendAttributeState(mac_address, endpoint, cluster, attribute, value, synchronous=False):
+def sendAttributeState(mac_address, endpoint, cluster, attribute, value, synchronous=False, request_id=None):
     event_type = "synchronous_state_update" if synchronous else "state_update"
 
     send({
@@ -58,6 +58,7 @@ def sendAttributeState(mac_address, endpoint, cluster, attribute, value, synchro
             "mac_address": mac_address,
             "endpoint": endpoint,
             "cluster": cluster,
+            "request_id": request_id,
             "data": {
                 "attribute": attribute,
                 "value": value
@@ -170,7 +171,7 @@ async def sendCommand(app, data):
                 last_states[(mac_address, endpoint, cluster_id, attribute)] = value
 
             sendAttributeState(
-                mac_address, endpoint, cluster_id, attribute, value, synchronous
+                mac_address, endpoint, cluster_id, attribute, value, synchronous, data.get("request_id")
             )
 
         if failed or any(attribute not in successful for attribute in attributes):
@@ -188,7 +189,8 @@ async def sendCommand(app, data):
                 "mac_address": str(device.ieee),
                 "endpoint": data["endpoint"],
                 "cluster": data["cluster"],
-                "data": jsonValue(response)
+                "data": jsonValue(response),
+                "request_id": data.get("request_id")
             }
         })
 
