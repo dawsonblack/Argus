@@ -1,5 +1,6 @@
 defmodule Argus.Assistant.Tools do
   alias Argus.Assistant.Tools.ControlAppliance
+  alias Argus.Assistant.Tools.EvaluateLatex
 
   def definitions do
     [
@@ -124,8 +125,11 @@ defmodule Argus.Assistant.Tools do
         {"read_appliance", %{"ok" => false, "error" => error}} ->
           {"failed", error}
 
-        {"evaluate_math", _} ->
-          {"unavailable", "The tool is defined but has no execution implementation."}
+        {"evaluate_math", %{"ok" => true, "value" => value}} ->
+          {"finished", value}
+
+        {"evaluate_math", %{"ok" => false, "error" => error}} ->
+          {"failed", error}
 
         _ ->
           {"unavailable", "No matching tool implementation."}
@@ -161,10 +165,11 @@ defmodule Argus.Assistant.Tools do
 
   def execute_tool_call(%{
         "function" => %{
-          "name" => "evaluate_math"
+          "name" => "evaluate_math",
+          "arguments" => arguments
         }
       }) do
-    IO.puts("The user is asking a math question")
+    EvaluateLatex.evaluate_latex(arguments)
   end
 
   def execute_tool_call(%{
