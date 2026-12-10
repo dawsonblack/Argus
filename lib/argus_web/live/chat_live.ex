@@ -8,7 +8,7 @@ defmodule ArgusWeb.ChatLive do
 
   def mount(_params, _session, socket) do
     if connected?(socket), do: Phoenix.PubSub.subscribe(Argus.PubSub, @topic)
-    {:ok, assign(socket, messages: Chat.list_messages(), events: [], input: "", typing: false,
+    {:ok, assign(socket, messages: Chat.list_messages(), input: "", typing: false,
       error: nil, query: "", modality: "all", sender: "all", page_title: "Conversation")}
   end
 
@@ -38,11 +38,6 @@ defmodule ArgusWeb.ChatLive do
   def handle_info({:assistant_message, %Message{}}, socket), do: {:noreply, assign(socket, messages: Chat.list_messages(), typing: false)}
   def handle_info({:assistant_status, :idle}, socket), do: {:noreply, assign(socket, typing: false)}
   def handle_info({:assistant_status, :error}, socket), do: {:noreply, assign(socket, typing: false, error: "Argus could not complete the response. Any dispatched actions may still have occurred.")}
-  def handle_info({:assistant_tool, event}, socket) do
-    # Live execution details are deliberately not represented as persisted messages.
-    events = [event | Enum.reject(socket.assigns.events, &(&1.id == event.id))] |> Enum.take(100)
-    {:noreply, assign(socket, events: events)}
-  end
   def handle_info(_other, socket), do: {:noreply, socket}
 
   defp sender_name("assistant"), do: "Argus"
@@ -56,21 +51,49 @@ defmodule ArgusWeb.ChatLive do
   defp sort_time(_), do: 0
   defp matches?(text, query), do: String.contains?(String.downcase(text || ""), String.downcase(query))
 
-  defp timeline(messages, events, query, modality, sender) do
-    message_rows =
-      for message <- messages,
-          modality in ["all", message.modality],
-          sender in ["all", message.sender],
-          matches?("#{message.sender} #{message.text}", query) do
-        %{kind: :message, time: message.inserted_at, key: "message-#{message.id}", message: message}
-      end
-    event_rows =
-      for event <- events, modality in ["all", "tools"], sender in ["all", "assistant"], matches?("#{event.title} #{event.detail}", query) do
-        %{kind: :tool, time: event.time, key: "tool-#{event.id}", event: event}
-      end
-    (message_rows ++ event_rows)
-    |> Enum.sort_by(&{sort_time(&1.time), &1.key})
-    |> Enum.chunk_by(&day(&1.time))
+  defp timeline(messages, query, modality, sender) do
+    messages
+    |> Enum.filter(fn message ->
+      source_matches =
+        modality in ["all", message.modality] or
+          (modality == "tools" and message.tool_calls != [])
+
+      tool_text =
+        Enum.map_join(message.tool_calls, " ", fn call ->
+          "#{call.name} #{tool_detail(call.arguments)}"
+        end)
+
+      source_matches and
+        sender in ["all", message.sender] and
+        matches?(
+          "#{message.sender} #{message.text} #{message.thinking} #{tool_text}",
+          query
+        )
+    end)
+    |> Enum.chunk_by(&day(&1.inserted_at))
+  end
+
+  defp present?(value) do
+    is_binary(value) and String.trim(value) != ""
+  end
+
+  defp tool_title("control_appliance"), do: "Appliance control"
+  defp tool_title("read_appliance"), do: "Appliance read"
+  defp tool_title("evaluate_math"), do: "Mathematical evaluation"
+
+  defp tool_title(name) do
+    name
+    |> String.replace("_", " ")
+    |> String.capitalize()
+  end
+
+  defp tool_detail(arguments) do
+    arguments
+    |> Enum.reject(fn {_key, value} -> is_nil(value) end)
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.map_join(" · ", fn {key, value} ->
+      "#{String.capitalize(key)}: #{if is_binary(value), do: value, else: inspect(value)}"
+    end)
   end
 
   defp tool_status(:running), do: "Working"
@@ -88,18 +111,35 @@ defmodule ArgusWeb.ChatLive do
           <div class="conversation-heading"><div><p class="eyebrow">One shared dialogue</p><h1>Conversation</h1><p>The ongoing conversation between Argus and your home.</p></div><div class="conversation-presence"><span class={["presence-orb", @typing && "orb-working"]}></span><div><strong>Argus</strong><small>{if @typing, do: "Working on a request", else: "Shared conversation"}</small></div></div></div>
           <form class="conversation-filters" id="conversation-filters" phx-change="filter" phx-submit="filter">
             <label class="search-field"><.glyph name="search"/><input type="search" name="query" value={@query} placeholder="Search conversation" aria-label="Search conversation" phx-debounce="250"/></label>
-            <label class="filter-field"><span>Source</span><select name="modality" aria-label="Message source"><option value="all" selected={@modality == "all"}>All activity</option><option value="typed" selected={@modality == "typed"}>Typed</option><option value="spoken" selected={@modality == "spoken"}>Voice</option><option value="tools" selected={@modality == "tools"}>Live tools</option></select></label>
+            <label class="filter-field"><span>Source</span><select name="modality" aria-label="Message source"><option value="all" selected={@modality == "all"}>All activity</option><option value="typed" selected={@modality == "typed"}>Typed</option><option value="spoken" selected={@modality == "spoken"}>Voice</option><option value="tools" selected={@modality == "tools"}>Tools</option></select></label>
             <label class="filter-field"><span>Author</span><select name="sender" aria-label="Message author"><option value="all" selected={@sender == "all"}>Everyone</option><option :for={sender <- Enum.uniq(["assistant" | Enum.map(@messages, & &1.sender)])} value={sender} selected={@sender == sender}>{sender_name(sender)}</option></select></label>
           </form>
         </header>
         <div class="conversation-log" id="messages" phx-hook="ScrollBottom" role="log" aria-label="Household conversation">
-          <div class="chat-empty" :if={@messages == [] and @events == []}><span class="presence-orb"></span><h2>I'm here.</h2><p>Start a conversation with Argus.</p></div>
-          <p class="empty-results" :if={(@messages != [] or @events != []) and timeline(@messages, @events, @query, @modality, @sender) == []}>No activity matches your filters.</p>
-          <section :for={group <- timeline(@messages, @events, @query, @modality, @sender)} class="chat-day">
-            <div class="day-divider"><span>{day(hd(group).time)}</span></div>
-            <div :for={row <- group} id={row.key}>
-              <.message_row :if={row.kind == :message} message={row.message}/>
-              <.tool_row :if={row.kind == :tool} event={row.event}/>
+          <div class="chat-empty" :if={@messages == []}>
+            <span class="presence-orb"></span>
+            <h2>I'm here.</h2>
+            <p>Start a conversation with Argus.</p>
+          </div>
+
+          <p
+            class="empty-results"
+            :if={@messages != [] and
+              timeline(@messages, @query, @modality, @sender) == []}
+          >
+            No activity matches your filters.
+          </p>
+
+          <section
+            :for={group <- timeline(@messages, @query, @modality, @sender)}
+            class="chat-day"
+          >
+            <div class="day-divider">
+              <span>{day(hd(group).inserted_at)}</span>
+            </div>
+
+            <div :for={message <- group} id={"message-#{message.id}"}>
+              <.message_row message={message}/>
             </div>
           </section>
           <div :if={@typing} class="chat-progress" role="status"><span class="presence-orb orb-working"></span><div><strong>Argus is processing your request</strong><small>Waiting for a response or action…</small></div><span class="typing-dots"><i></i><i></i><i></i></span></div>
@@ -111,7 +151,7 @@ defmodule ArgusWeb.ChatLive do
             <button type="submit" class="send-button" aria-label="Send message"><.glyph name="send"/></button>
           </form>
           <div class="composer-foot"><span><.glyph name="conversation"/> Shared with the household</span><span>Enter to send · Shift + Enter for a new line</span></div>
-          <p class="chat-disclaimer">Message history is saved. Tool activity is visible live in this session only. Voice node identity is not available yet.</p>
+          <p class="chat-disclaimer">Conversation history and tool requests are saved. Voice node identity is not available yet.</p>
         </div>
       </div>
     </.shell>
@@ -125,19 +165,45 @@ defmodule ArgusWeb.ChatLive do
       <div class="message-avatar"><span :if={@message.sender == "assistant"} class="presence-orb small"></span><span :if={@message.sender != "assistant"}>{initials(@message.sender)}</span></div>
       <div class="message-content">
         <div class="message-meta"><strong>{sender_name(@message.sender)}</strong><span class="message-origin"><.glyph name={if @message.modality == "spoken", do: "mic", else: "keyboard"}/>{if @message.modality == "spoken", do: "Voice transcription", else: "Typed"}</span><time datetime={to_string(@message.inserted_at)}>{timestamp(@message.inserted_at)}</time></div>
-        <div class="message-text">{@message.text}</div>
+        <div
+          :if={present?(@message.thinking) or @message.tool_calls != []}
+          class="response-steps"
+        >
+          <details :if={present?(@message.thinking)} class="message-thinking">
+            <summary>Thinking</summary>
+            <p>{@message.thinking}</p>
+          </details>
+
+          <.tool_row
+            :for={call <- Enum.sort_by(@message.tool_calls, & &1.position)}
+            call={call}
+          />
+
+          <div :if={present?(@message.text)} class="message-text">{@message.text}</div>
+        </div>
+
+        <div :if={not present?(@message.thinking) and @message.tool_calls == []} class="message-text">{@message.text}</div>
         <small :if={@message.modality == "spoken"} class="voice-caption">Originating node not recorded</small>
       </div>
     </article>
     """
   end
 
-  attr :event, :map, required: true
+  attr :call, :map, required: true
   defp tool_row(assigns) do
     ~H"""
-    <article class={["tool-event", "tool-#{@event.status}"]}>
-      <.glyph name="tool"/><div class="tool-body"><div class="tool-meta"><span>ARGUS · TOOL</span><time>{timestamp(@event.time)}</time></div><strong>{@event.title}</strong><p>{@event.detail}</p><span class="tool-result">{tool_status(@event.status)}</span></div><.glyph :if={@event.status == :failed} name="alert"/>
-    </article>
+    <div class="tool-event">
+      <.glyph name="tool"/>
+
+      <div class="tool-body">
+        <div class="tool-meta">
+          <span>ARGUS · TOOL</span>
+        </div>
+
+        <strong>{tool_title(@call.name)}</strong>
+        <p>{tool_detail(@call.arguments)}</p>
+      </div>
+    </div>
     """
   end
 end
