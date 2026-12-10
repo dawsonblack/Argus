@@ -28,7 +28,18 @@ defmodule Argus.Assistant do
 
     {:ok, response} = LLM.prompt_argus_llm(message[:text], history)
 
-    case Chat.create_message(%{sender: "assistant", modality: message[:modality], text: response["content"], thinking: response["thinking"]}) do
+    tool_calls =
+      (response["tool_calls"] || [])
+      |> Enum.with_index()
+      |> Enum.map(fn {call, position} ->
+        %{
+          name: call["function"]["name"],
+          arguments: call["function"]["arguments"],
+          position: position
+        }
+      end)
+
+    case Chat.create_message(%{sender: "assistant", modality: message[:modality], text: response["content"], thinking: response["thinking"], tool_calls: tool_calls}) do
       {:ok, reply} ->
         Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_message, reply})
       _other ->
