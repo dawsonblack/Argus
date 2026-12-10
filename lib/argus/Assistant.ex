@@ -2,7 +2,7 @@ defmodule Argus.Assistant do
   use GenServer
 
   alias Argus.Chat
-  alias Argus.Assistant.CommandParsing
+  alias Argus.Assistant.LLM
 
   @topic "chat:global"
 
@@ -16,17 +16,17 @@ defmodule Argus.Assistant do
   def handle_info({:user_message, message}, state) do
     Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :typing})
 
-    response = CommandParsing.parse_message(message[:text])
-    IO.puts("PARSED MESSAGE RECEIVED:")
-    IO.inspect(response)
+    history =
+      Chat.list_recent_messages(4)
+      |> Enum.drop(-1)
+      |> Enum.map(fn msg ->
+        %{
+          "role" => if(msg.sender == "assistant", do: "assistant", else: "user"),
+          "content" => msg.text
+        }
+      end)
 
-    reply =
-    case response do
-      {_, nil} ->
-       "Something went wrong" #TODO: this has to do with json validation, have a better message for this
-
-      {_, reply} -> reply
-    end
+    reply = LLM.prompt_argus_llm(message[:text], history) ||  "Something went wrong"
 
     if reply == :tool_only do
       Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :idle})
