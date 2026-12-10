@@ -96,11 +96,10 @@ defmodule ArgusWeb.ChatLive do
     end)
   end
 
-  defp tool_status(:running), do: "Working"
-  defp tool_status(:dispatched), do: "Dispatched · Not yet confirmed"
-  defp tool_status(:unavailable), do: "Not implemented"
-  defp tool_status(:failed), do: "Could not execute"
-  defp tool_status(:finished), do: "Finished"
+  defp tool_status("dispatched"), do: "Dispatched · Not yet confirmed"
+  defp tool_status("unavailable"), do: "Not implemented"
+  defp tool_status("failed"), do: "Could not execute"
+  defp tool_status("finished"), do: "Finished"
   defp tool_status(_), do: "Finished"
 
   def render(assigns) do
