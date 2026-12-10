@@ -3,7 +3,7 @@ import json
 import asyncio
 from bleak import BleakClient
 
-def ParseAndSendStateUpdate(mac, sender, data: bytearray, synchronous=False):
+def ParseAndSendStateUpdate(mac, sender, data: bytearray, synchronous=False, request_id=None):
     if not isinstance(sender, str):
         sender = sender.uuid
 
@@ -14,6 +14,7 @@ def ParseAndSendStateUpdate(mac, sender, data: bytearray, synchronous=False):
     }
 
     if synchronous:
+        state_update["request_id"] = request_id
         json_state = {
             "synchronous_state_update": state_update
         }
@@ -63,7 +64,7 @@ async def connectAndListen(mac_address, uuid, handshake, read):
 
                     if command == "read":
                         state = await client.read_gatt_char(uuid)
-                        ParseAndSendStateUpdate(mac_address, uuid, state, synchronous)
+                        ParseAndSendStateUpdate(mac_address, uuid, state, synchronous, data.get("request_id"))
                         continue
 
                     # Write command

@@ -155,21 +155,23 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
   end
 
   def send_command_to_device_synchronously(payload) do
-    IO.puts("SEND COMMAND SYNCHRONOUSLY CALLED")
     topic = synchronous_appliance_topic(payload.mac_address)
+    request_id = System.unique_integer([:positive, :monotonic])
+
     :ok = Phoenix.PubSub.subscribe(Argus.PubSub, topic)
 
+    payload =
+      payload
+      |> Map.put(:synchronous, true)
+      |> Map.put(:request_id, request_id)
+
     :ok = Phoenix.PubSub.broadcast_from(
-      Argus.PubSub,
-      self(),
-      topic,
-      {:send_command, payload
-                      |> Map.put(:synchronous, true)}
+      Argus.PubSub, self(), topic, {:send_command, payload}
     )
 
     response =
       receive do
-        msg -> msg
+        {:state_update, %{"request_id" => ^request_id}} = msg -> msg
       after
         5000 -> :timeout
       end

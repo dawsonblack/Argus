@@ -1142,7 +1142,7 @@ button,select,input,textarea {
 }
 
 .tool-event {
-  margin: 0 0 20px 45px;
+  margin: 0;
   padding: 13px 15px;
   border: 1px solid #3e3c37;
   border-radius: 9px;
@@ -1194,12 +1194,44 @@ button,select,input,textarea {
   margin-top: 5px;
 }
 
-.tool-failed .tool-result,.tool-failed>.argus-icon {
+.tool-failed .tool-result,
+.tool-failed > .argus-icon {
   color: var(--red);
 }
 
 .tool-unavailable .tool-result {
   color: var(--muted);
+}
+
+.response-steps {
+  display: grid;
+  gap: 10px;
+}
+
+.response-steps > .message-text {
+  justify-self: start;
+}
+
+.response-steps:has(> :nth-child(2)) {
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+}
+
+.message-thinking {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.message-thinking summary {
+  cursor: pointer;
+  color: var(--gold-light);
+}
+
+.message-thinking p {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
 }
 
 .chat-progress {
@@ -1702,9 +1734,6 @@ button,select,input,textarea {
   }
   .from-argus .message-text {
     font-size: 14px;
-  }
-  .tool-event {
-    margin-left: 32px;
   }
   .composer-foot>span:last-child {
     display: none;
