@@ -6,6 +6,7 @@ defmodule Argus.Assistant do
 
   @topic "chat:global"
   @max_rounds 10
+  @context_window 5
 
   def start_link(_), do: GenServer.start_link(__MODULE__, %{}, name: __MODULE__)
 
@@ -18,7 +19,7 @@ defmodule Argus.Assistant do
     Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :typing})
 
     messages =
-      Chat.list_recent_messages(5)
+      Chat.list_recent_messages(@context_window)
       |> Enum.drop(-1)
       |> Enum.flat_map(&format_history_message/1)
       |> Kernel.++([%{"role" => "user", "content" => message[:text]}])
