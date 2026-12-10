@@ -98,7 +98,7 @@ defmodule ArgusWeb.ChatLive do
   defp tool_status("unavailable"), do: "Not implemented"
   defp tool_status("failed"), do: "Could not execute"
   defp tool_status("finished"), do: "Finished"
-  defp tool_status(_), do: "Finished"
+  defp tool_status(_), do: "Outcome unknown"
 
   def render(assigns) do
     ~H"""
