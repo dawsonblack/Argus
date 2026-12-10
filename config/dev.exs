@@ -24,7 +24,9 @@ config :argus, ArgusWeb.Endpoint,
   #http: [ip: {100, 120, 42, 68}, port: 4000], #mac
   check_origin: false,
   code_reloader: true,
-  debug_errors: true,
+
+  #CHANGEME if you want the 404 page this should be false, if you're dev-ing it's true
+  debug_errors: false,
   secret_key_base: "UqrLaajUwLKmPu20KYDMDCbw74KHnH3iiDQR+OtpRDovT1wQJTuH4uWFg1VOxgjY",
   watchers: [
     esbuild: {Esbuild, :install_and_run, [:argus, ~w(--sourcemap=inline --watch)]},
