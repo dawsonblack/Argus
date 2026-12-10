@@ -19,12 +19,9 @@ defmodule Argus.Assistant do
     history =
       Chat.list_recent_messages(4)
       |> Enum.drop(-1)
-      |> Enum.map(fn msg ->
-        %{
-          "role" => if(msg.sender == "assistant", do: "assistant", else: "user"),
-          "content" => msg.text || ""
-        }
-      end)
+      |> Enum.flat_map(&format_history_message/1)
+
+    IO.inspect(history, label: "ASSISTANT HISTORY")
 
 
     with {:ok, response} <- LLM.prompt_argus_llm(message[:text], history),
@@ -59,5 +56,40 @@ defmodule Argus.Assistant do
         position: position
       }
     end)
+  end
+
+  defp format_history_message(%{sender: "assistant"} = message) do
+    calls = Enum.sort_by(message.tool_calls, & &1.position)
+
+    assistant_message = %{
+      "role" => "assistant",
+      "content" => message.text || "",
+      "thinking" => message.thinking || "",
+      "tool_calls" =>
+        Enum.map(calls, fn call ->
+          %{
+            "function" => %{
+              "index" => call.position,
+              "name" => call.name,
+              "arguments" => call.arguments
+            }
+          }
+        end)
+    }
+
+    tool_messages =
+      Enum.map(calls, fn call ->
+        %{
+          "role" => "tool",
+          "tool_name" => call.name,
+          "content" => Jason.encode!(call.result)
+        }
+      end)
+
+    [assistant_message | tool_messages]
+  end
+
+  defp format_history_message(message) do
+    [%{"role" => "user", "content" => message.text || ""}]
   end
 end

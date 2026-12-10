@@ -14,6 +14,7 @@ defmodule Argus.Chat do
     Message
     |> order_by([m], [desc: m.inserted_at, desc: m.id])
     |> limit(^limit)
+    |> preload(:tool_calls)
     |> Repo.all()
     |> Enum.reverse()
   end
