@@ -11,46 +11,32 @@ defmodule Argus.Assistant.Tools do
   end
 
   def control_appliance_definition do
-      %{
-        "type" => "function",
-        "function" => %{
-          "name" => "control_appliance",
-          "description" =>
-            "Call this whenever the user wants to alter the state of a smart home appliance. Changing, activating, deactivating, turning on, turning off, or otherwise adjusting the appliance should be done through this tool.",
-          "parameters" => %{
-            "type" => "object",
-            "properties" => %{
-              "query" => %{
-                "type" => "string",
-                "description" =>
-                  "A concise description identifying the appliance itself. Do not include the requested action."
-              },
-              "space" => %{
-                "type" => ["string", "null"],
-                "description" =>
-                  "The space or room if the user specified or clearly implied one."
-              },
-              "action" => %{
-                "type" => "string",
-                "enum" => ["on", "off", "toggle", "set", "increase", "decrease"],
-                "description" =>
-                  "The requested operation."
-              },
-              "property" => %{
-                "type" => ["string", "null"],
-                "description" =>
-                  "The appliance property being changed, such as temperature, brightness, volume, speed, or power."
-              },
-              "value" => %{
-                "type" => ["number", "string", "null"],
-                "description" =>
-                  "The target value or amount of change if specified. Otherwise null."
-              }
+    %{
+      "type" => "function",
+      "function" => %{
+        "name" => "control_appliance",
+        "description" =>
+          "Execute a write command on an appliance using its exact ID and command name from the appliance directory. For relative adjustments, read the current value first and supply an absolute target.",
+        "parameters" => %{
+          "type" => "object",
+          "properties" => %{
+            "appliance_id" => %{
+              "type" => "integer",
+              "description" => "The appliance ID from the directory."
             },
-            "required" => ["query", "space", "action", "property", "value"]
-          }
+            "command" => %{
+              "type" => "string",
+              "description" => "An exact write command name supported by the appliance."
+            },
+            "value" => %{
+              "type" => ["number", "string", "null"],
+              "description" => "The absolute target value, or null for a command that takes no value."
+            }
+          },
+          "required" => ["appliance_id", "command", "value"]
         }
       }
+    }
   end
 
   def read_appliance_definition do
@@ -59,25 +45,20 @@ defmodule Argus.Assistant.Tools do
       "function" => %{
         "name" => "read_appliance",
         "description" =>
-          "Retrieve the current state or value of an appliance property. Do not guess the property's value.",
+          "Retrieve an appliance's current state using its exact ID and read command name from the appliance directory.",
         "parameters" => %{
           "type" => "object",
           "properties" => %{
-            "query" => %{
-              "type" => "string",
-              "description" => "A description identifying the appliance."
+            "appliance_id" => %{
+              "type" => "integer",
+              "description" => "The appliance ID from the directory."
             },
-            "space" => %{
-              "type" => ["string", "null"],
-              "description" => "The relevant space or room, if known."
-            },
-            "property" => %{
+            "command" => %{
               "type" => "string",
-              "description" =>
-                "The property to read, such as power, volume, or temperature."
+              "description" => "An exact read command name supported by the appliance."
             }
           },
-          "required" => ["query", "space", "property"]
+          "required" => ["appliance_id", "command"]
         }
       }
     }
