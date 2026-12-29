@@ -163,6 +163,7 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
   defp clean_nullable_string(value), do: clean_string(value)
 
   defp normalize_value(nil), do: nil
+  defp normalize_value(value) when is_float(value) and value == trunc(value), do: trunc(value)
   defp normalize_value(value) when is_number(value), do: value
 
   defp normalize_value(value) when is_binary(value) do
@@ -174,7 +175,7 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
 
       _ ->
         case Float.parse(value) do
-          {float, ""} -> float
+          {float, ""} -> normalize_value(float)
           _ -> value
         end
     end
