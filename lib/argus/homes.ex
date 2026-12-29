@@ -40,12 +40,20 @@ defmodule Argus.Homes do
   end
 
   def list_appliances_in_home(%Home{id: home_id}) do
-    from(a in Appliance,
-      join: s in Space, on: s.id == a.space_id,
-      where: s.home_id == ^home_id,
-      select: a
-    )
+    appliances_in_home(home_id)
     |> Repo.all()
+  end
+
+  def get_appliance_in_home(%Home{id: home_id}, appliance_id) do
+    appliances_in_home(home_id)
+    |> Repo.get(appliance_id)
+  end
+
+  defp appliances_in_home(home_id) do
+    from(a in Appliance,
+      left_join: s in assoc(a, :space),
+      where: a.home_id == ^home_id or s.home_id == ^home_id
+    )
   end
 
   def list_commands_of_type_in_space(%Space{id: space_id}, command_type) do
@@ -145,28 +153,5 @@ defmodule Argus.Homes do
 
   def appliance_changeset(%Appliance{} = appliance, attrs \\ %{}) do
     Appliance.changeset(appliance, attrs)
-  end
-
-  def appliance_commands_map(home_id, command_type) do
-    from(s in Space,
-      where: s.home_id == ^home_id,
-      join: a in assoc(s, :appliances),
-      join: c in assoc(a, :appliance_commands),
-      where: c.command_type == ^command_type,
-      select: {s.slug, a.slug, c.name}
-    )
-    |> Repo.all()
-    |> Enum.group_by(fn {space, _, _} -> space end)
-    |> Enum.map(fn {space, triples} ->
-      devices =
-        triples
-        |> Enum.group_by(fn {_, appliance, _} -> appliance end,
-                         fn {_, _, cmd} -> cmd end)
-        |> Enum.map(fn {appliance, cmds} -> {appliance, Enum.uniq(cmds)} end)
-        |> Map.new()
-
-      {space, devices}
-    end)
-    |> Map.new()
   end
 end

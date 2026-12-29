@@ -59,7 +59,8 @@ defmodule Argus.MixProject do
       {:dns_cluster, "~> 0.1.1"},
       {:bandit, "~> 1.5"},
       {:slugify, "~> 1.3"},
-      {:httpoison, "~> 2.0"}
+      {:httpoison, "~> 2.0"},
+      {:ymlr, "~> 5.0"}
     ]
   end
 
