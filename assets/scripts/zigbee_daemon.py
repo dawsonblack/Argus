@@ -179,9 +179,13 @@ async def sendCommand(app, data):
 
         return
 
-    response = await cluster.command(
-        data["command"]
-    )
+    command = data["command"]
+
+    if isinstance(command, list):
+        command_id, args = command
+        response = await cluster.command(command_id, *args)
+    else:
+        response = await cluster.command(command)
 
     if data.get("synchronous", False):
         send({

@@ -15,18 +15,11 @@ defmodule Argus.Assistant.LLM do
     """
   end
 
-  def prompt_argus_llm(prompt, message_history \\ nil) do
-    prompt
-    |> build_messages(message_history)
+  def prompt_argus_llm(messages) do
+    messages
+    |> add_system_context()
     |> call_ollama()
     |> handle_ollama_response()
-  end
-
-  defp build_messages(prompt, message_history) do
-    message_history
-    |> normalize_message_history()
-    |> add_system_context()
-    |> Kernel.++([%{"role" => "user", "content" => prompt}])
   end
 
   defp add_system_context(messages) do
@@ -82,10 +75,6 @@ defmodule Argus.Assistant.LLM do
   defp handle_ollama_response({:error, reason}) do
     {:error, format_llm_error(reason)}
   end
-
-  defp normalize_message_history(nil), do: []
-  defp normalize_message_history(msgs) when is_list(msgs), do: msgs
-  defp normalize_message_history(_), do: []
 
   defp decode_ollama_response(body) do
     case Jason.decode(body) do
