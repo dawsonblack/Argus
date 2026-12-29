@@ -1,0 +1,171 @@
+defmodule Argus.Assistant.LLMBehaviorTest do
+  use Argus.DataCase, async: false
+
+  alias Argus.{Chat, Homes, Repo}
+  alias Argus.DeviceCommunication.CommandPipeline
+
+  @moduletag :llm
+  @moduletag timeout: 1_200_000
+
+  setup do
+    home = Argus.LimitCaseSimulatedHomeSeeds.seed!()
+    devices = home |> Homes.list_appliances_in_home() |> Repo.preload(:space)
+    assert length(devices) == 100
+    Phoenix.PubSub.subscribe(Argus.PubSub, "chat:global")
+    for device <- devices do
+      Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(device.mac_address))
+    end
+    %{devices: devices}
+  end
+
+  test "exact room and device", ctx do
+    check(ctx, "Turn on the lamp in the library.", [{"Library", "Lamp", "on", nil}])
+  end
+
+  test "nearly identical rooms", ctx do
+    check(ctx, "Turn off Mel's office lights.", [{"Mel's Office", "Lights", "off", nil}])
+  end
+
+  test "semantic power request", ctx do
+    check(ctx, "Start the espresso machine.", [{"Kitchen", "Espresso Machine", "on", nil}])
+  end
+
+  test "duplicate chandelier names", ctx do
+    check(ctx, "Set the living room chandelier brightness to 35 percent.",
+      [{"Living Room", "Chandelier Lights", "brightness", 35}])
+  end
+
+  test "string argument", ctx do
+    check(ctx, "Set Mel's office desk light strip color to blue.",
+      [{"Mel's Office", "Desk Light Strip", "color", "blue"}])
+  end
+
+  test "non-power command", ctx do
+    check(ctx, "Close Dawson's garage door.", [{"Garage", "Dawson's Door", "close", nil}])
+  end
+
+  test "whole-home device", ctx do
+    check(ctx, "Set the thermostat target temperature to 22 degrees Celsius.",
+      [{nil, "Thermostat", "target_temperature", 22}])
+  end
+
+  test "multiple commands", ctx do
+    check(ctx, "Turn on the theater projector and lower the screen halfway.",
+      [{"Theater", "Projector", "on", nil}, {"Theater", "Screen", "position", 50}])
+  end
+
+  test "group scope", ctx do
+    expected = for name <- ["Coffee Station Lights", "Island Lights", "Under Cabinet Lights",
+      "Ceiling Lights", "Sink Light", "Pantry Lights"], do: {"Kitchen", name, "off", nil}
+    check(ctx, "Turn off all the kitchen lights, including the pantry lights.", expected)
+  end
+
+  test "ambiguous target asks instead of guessing", ctx do
+    reply = check(ctx, "Turn off the shower fan.", [])
+    assert reply =~ "?"
+    assert String.downcase(reply) =~ ~r/bathroom|which|where/
+  end
+
+  test "nonexistent target", ctx do
+    reply = check(ctx, "Turn on the attic television.", [])
+    assert String.downcase(reply) =~ ~r/attic|television|tv/
+  end
+
+  test "unsupported capability", ctx do
+    reply = check(ctx, "Dim the kitchen island lights to 30 percent.", [])
+    assert String.downcase(reply) =~ ~r/dim|brightness|support|adjust/
+  end
+
+  test "conversation reference", ctx do
+    check(ctx, "Turn on the library lamp.", [{"Library", "Lamp", "on", nil}])
+    check(ctx, "Now turn it off.", [{"Library", "Lamp", "off", nil}])
+  end
+
+  test "relative adjustment reads before writing", ctx do
+    device = find!(ctx, "Living Room", "Chandelier Lights")
+    topic = CommandPipeline.synchronous_appliance_topic(device.mac_address)
+    parent = self()
+    responder = spawn_link(fn ->
+      Phoenix.PubSub.subscribe(Argus.PubSub, topic)
+      send(parent, :responder_ready)
+      receive do
+        {:send_command, %{request_id: id, cluster: 8, endpoint: 1, command: 0}} ->
+          Phoenix.PubSub.broadcast(Argus.PubSub, topic, {:state_update,
+            %{"request_id" => id, "endpoint" => 1, "cluster" => 8,
+              "data" => %{"attribute" => 0, "value" => 102}}})
+      end
+    end)
+    assert_receive :responder_ready, 1000
+    try do
+      {calls, _reply} = prompt("Increase the living room chandelier brightness by 10 percentage points.")
+      assert Enum.map(calls, &{&1.name, &1.arguments["appliance_id"], &1.arguments["command"]}) ==
+        [{"read_appliance", device.id, "brightness"}, {"control_appliance", device.id, "brightness"}]
+      assert hd(calls).result["data"]["value"] == 40
+      assert List.last(calls).result["data"]["value"] == 50
+      assert_payloads(ctx, [{"Living Room", "Chandelier Lights", "brightness", 50}])
+    after
+      Process.unlink(responder)
+      Process.exit(responder, :kill)
+    end
+  end
+
+  defp check(ctx, text, expected) do
+    {calls, reply} = prompt(text)
+    actual = Enum.map(calls, fn call ->
+      assert call.name == "control_appliance"
+      assert call.result["status"] == "dispatched", inspect(call)
+      data = call.result["data"]
+      {data["appliance_id"], data["command"], data["value"]}
+    end)
+    targets = Enum.map(expected, fn {room, name, command, value} ->
+      {find!(ctx, room, name).id, command, value}
+    end)
+    assert Enum.sort(actual) == Enum.sort(targets)
+    assert_payloads(ctx, expected)
+    reply
+  end
+
+  defp prompt(text) do
+    {:ok, _} = Chat.create_message(%{sender: "user", modality: "typed", text: text})
+    started = System.monotonic_time(:millisecond)
+    send(Argus.Assistant, {:user_message, %{text: text, modality: "typed"}})
+    {calls, replies} = collect([], [])
+    IO.puts("LLM prompt #{inspect(text)}: #{System.monotonic_time(:millisecond) - started} ms; #{length(calls)} tool calls")
+    {calls, Enum.join(replies, "\n")}
+  end
+
+  defp collect(calls, replies) do
+    receive do
+      {:assistant_message, message} ->
+        collect(calls ++ Enum.sort_by(message.tool_calls, & &1.position), replies ++ [message.text || ""])
+      {:assistant_status, :typing} -> collect(calls, replies)
+      {:assistant_status, :idle} -> {calls, replies}
+      {:assistant_status, :error} -> flunk("Assistant returned an error; calls: #{inspect(calls)}")
+    after
+      1_100_000 -> flunk("Assistant did not finish")
+    end
+  end
+
+  defp assert_payloads(ctx, expected) do
+    payloads = Enum.map(expected, fn {room, name, command, value} ->
+      CommandPipeline.write_payload(find!(ctx, room, name), command, "write", value)
+    end)
+    actual = drain([])
+    assert Enum.sort(actual) == Enum.sort(payloads)
+  end
+
+  defp drain(acc) do
+    receive do
+      {:send_command, payload} -> drain([payload | acc])
+    after
+      0 -> acc
+    end
+  end
+
+  defp find!(ctx, room, name) do
+    [device] = Enum.filter(ctx.devices, fn d ->
+      d.name == name and (d.space && d.space.name) == room
+    end)
+    device
+  end
+end
