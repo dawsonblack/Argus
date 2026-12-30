@@ -152,17 +152,6 @@ for light <- [chandelier_light, dining_room_light] do
       })
 end
 
-
-#80C37F00-CC16-11E4-8830-0800200C9A66
-# for iex:
-
-# alias Argus.Homes
-# home = Homes.get_home_by_slug("house")
-# bedroom = Homes.get_space_by_slug(home, "bedroom")
-# appliance = Homes.get_appliance_by_slug(bedroom, "noise-maker")
-# Argus.DeviceCommunication.CommandPipeline.send_command(appliance, "on")
-
-
 # If you need to reset the database THIS RESETS EVERYTHING ALL MESSAGES AND APPLIANCES AND HOMES:
 
 # mix ecto.drop

@@ -36,12 +36,6 @@ defmodule ArgusWeb.Router do
     get "/homes/:home_slug/spaces/:space_slug/appliances/:appliance_slug/commands", HomeController, :show_appliance_commands
   end
 
-  scope "/api/:home_slug/:space_slug/:appliance_slug", ArgusWeb.Api do
-    pipe_through :api
-    #get  "/read/:command_name", ApplianceController, :read_from_device
-    #post "/write/:command_name", ApplianceController, :write_to_device
-  end
-
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:argus, :dev_routes) do
     # If you want to use the LiveDashboard in production, you should put

@@ -34,43 +34,6 @@ defmodule Argus.HomesTest do
 
       assert %{slug: ["has already been taken"]} = errors_on(changeset)
     end
-
-    # test "list_homes/0 returns all homes" do
-    #   home = home_fixture()
-    #   assert Homes.list_homes() == [home]
-    # end
-
-    # test "get_home!/1 returns the home with given id" do
-    #   home = home_fixture()
-    #   assert Homes.get_home!(home.id) == home
-    # end
-
-    # test "update_home/2 with valid data updates the home" do
-    #   home = home_fixture()
-    #   update_attrs = %{name: "some updated name", address: "some updated address"}
-
-    #   assert {:ok, %Home{} = home} = Homes.update_home(home, update_attrs)
-    #   assert home.name == "some updated name"
-    #   assert home.address == "some updated address"
-    # end
-
-    # test "update_home/2 with invalid data returns error changeset" do
-    #   home = home_fixture()
-    #   assert {:error, %Ecto.Changeset{}} = Homes.update_home(home, @invalid_attrs)
-    #   assert home == Homes.get_home!(home.id)
-    # end
-
-    # test "delete_home/1 deletes the home" do
-    #   home = home_fixture()
-    #   assert {:ok, %Home{}} = Homes.delete_home(home)
-    #   assert_raise Ecto.NoResultsError, fn -> Homes.get_home!(home.id) end
-    # end
-
-    # test "change_home/1 returns a home changeset" do
-    #   home = home_fixture()
-    #   assert %Ecto.Changeset{} = Homes.change_home(home)
-    # end
-
   end
 
 

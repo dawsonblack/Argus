@@ -20,7 +20,7 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
 
     init_payload =
       appliance
-      |> CommandPipeline.device_command_payload("handshake", "lifecycle")
+      |> CommandPipeline.handshake_payload("handshake", "lifecycle")
       |> Map.put("read", Homes.list_commands_of_type_in_appliance(appliance, "read")
                           |> Enum.map(& &1.uuid)
                           |> Enum.uniq()

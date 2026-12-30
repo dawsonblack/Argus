@@ -144,7 +144,6 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
 
   def send_command_to_device(payload) do
     topic = appliance_topic(payload.mac_address)
-    #:ok = Phoenix.PubSub.subscribe(Argus.PubSub, topic)
 
     :ok = Phoenix.PubSub.broadcast_from(
       Argus.PubSub,

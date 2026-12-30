@@ -111,5 +111,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-#{"command":[6,224,226,230,109,168,200,255,255],"mac_address":"BA38DF23-BA87-3204-BF7C-F63DCFDBBB1F","uuid":"90759319-1668-44da-9ef3-492d593bd1e5","read":"80C37F00-CC16-11E4-8830-0800200C9A66"}
