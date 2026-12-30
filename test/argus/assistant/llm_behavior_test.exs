@@ -252,7 +252,7 @@ defmodule Argus.Assistant.LLMBehaviorTest do
   end
 
   @tag :adjustment
-  repeated_test "relative adjustment respects maximum", ctx do
+  repeated_test "relative adjustment of specific number", ctx do
     check_relative_adjustment(
       ctx,
       "Increase the living room chandelier brightness by 20 percentage points",
