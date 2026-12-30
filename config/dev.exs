@@ -17,7 +17,6 @@ config :argus, Argus.Repo,
 # watchers to your application. For example, we can use it
 # to bundle .js and .css sources.
 config :argus, ArgusWeb.Endpoint,
-  # Binding to loopback ipv4 address prevents access from other machines.
   # Change to `ip: {0, 0, 0, 0}` to allow access from other machines.
   #CHANGEME this will vary based on what machine you're running this on
   http: [ip: {100, 97, 61, 58}, port: 4000], #windows
@@ -25,7 +24,7 @@ config :argus, ArgusWeb.Endpoint,
   check_origin: false,
   code_reloader: true,
 
-  #CHANGEME if you want the 404 page this should be false, if you're dev-ing it's true
+  #CHANGEME if you want the 404 page this should be false, if you're dev-ing it's true. True turns on detailed debugging instead of user friendly error fallbacks
   debug_errors: false,
   secret_key_base: "UqrLaajUwLKmPu20KYDMDCbw74KHnH3iiDQR+OtpRDovT1wQJTuH4uWFg1VOxgjY",
   watchers: [

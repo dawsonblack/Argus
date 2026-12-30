@@ -1,14 +1,6 @@
 # Script for populating the database. You can run it as:
-#
-#     mix run priv/repo/home_seeds.exs
-#
-# Inside the script, you can read and write to any of your
-# repositories directly:
-#
-#     Argus.Repo.insert!(%Argus.SomeSchema{})
-#
-# We recommend using the bang functions (`insert!`, `update!`
-# and so on) as they will fail if something goes wrong.
+# mix run priv/repo/home_seeds.exs
+
 alias Argus.Homes
 alias Argus.Repo
 
@@ -181,5 +173,3 @@ end
 # MIX_ENV=test mix ecto.migrate
 
 # to log into database do: psql -U postgres -d argus_dev
-
-# If you remake the database you need to comment out device supervisor in application.ex, otherwise seeds will crash but this comment might can be deleted because I don't think that's a problem anymore

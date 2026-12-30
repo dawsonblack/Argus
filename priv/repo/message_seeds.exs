@@ -1,14 +1,6 @@
 # Script for populating the database. You can run it as:
-#
-#     mix run priv/repo/message_seeds.exs
-#
-# Inside the script, you can read and write to any of your
-# repositories directly:
-#
-#     Argus.Repo.insert!(%Argus.SomeSchema{})
-#
-# We recommend using the bang functions (`insert!`, `update!`
-# and so on) as they will fail if something goes wrong.
+# mix run priv/repo/message_seeds.exs
+
 alias Argus.Chat
 alias Argus.Repo
 
@@ -64,5 +56,3 @@ Chat.create_message(%{
 # to log into database do: psql -U postgres -d argus_dev
 # because messages sometimes have emojis in them, in psql run the following command to display them:
 # SET client_encoding = 'UTF8';
-
-# If you remake the database you need to comment out device supervisor in application.ex, otherwise seeds will crash

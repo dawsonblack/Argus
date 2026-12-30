@@ -63,14 +63,13 @@ async def connectAndListen(mac_address, uuid, handshake, read):
 
                     if handshake:
                         await client.write_gatt_char(uuid, bytearray(handshake), response=True)
-                        await asyncio.sleep(0.1)  # brief delay if needed
+                        await asyncio.sleep(0.1)
 
                     if command == "read":
                         state = await client.read_gatt_char(uuid)
                         ParseAndSendStateUpdate(mac_address, uuid, state, synchronous, data.get("request_id"))
                         continue
 
-                    # Write command
                     await client.write_gatt_char(uuid, bytearray(command), response=True)
 
                     # A successful GATT write-with-response is a protocol acknowledgment,

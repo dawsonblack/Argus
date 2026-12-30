@@ -164,8 +164,6 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
 
   defp normalize_value(value), do: value
 
-  # Value validation
-
   defp validate_value(command, value) do
     with {:ok, pipeline} <- decode_command_pipeline(command),
          {:ok, value} <- validate_value_presence(pipeline, value),

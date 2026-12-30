@@ -42,11 +42,6 @@ defmodule ArgusWeb.Router do
     #post "/write/:command_name", ApplianceController, :write_to_device
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", ArgusWeb do
-  #   pipe_through :api
-  # end
-
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:argus, :dev_routes) do
     # If you want to use the LiveDashboard in production, you should put
