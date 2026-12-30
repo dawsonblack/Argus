@@ -100,25 +100,26 @@ defmodule Argus.Assistant.Tools do
       result = execute_tool_call(call)
 
       {status, detail} = case {name, result} do
-        {"control_appliance", %{"ok" => true} = data} ->
-          {"dispatched",
-          "#{data["appliance"]} · #{data["command"]}#{if is_nil(data["value"]), do: "", else: " · #{data["value"]}"}"}
+        {"control_appliance", %{"ok" => true, "status" => status} = data}
+        when status in ["acknowledged", "dispatched"] ->
+          {status, appliance_detail(data)}
 
-        {"control_appliance", %{"ok" => false, "error" => error}} ->
+        {name, %{"ok" => false, "status" => "timed_out", "error" => error}}
+        when name in ["control_appliance", "read_appliance", "evaluate_math"] ->
+          {"timed_out", error}
+
+        {name, %{"ok" => false, "error" => error}}
+        when name in ["control_appliance", "read_appliance", "evaluate_math"] ->
           {"failed", error}
 
         {"read_appliance", %{"ok" => true} = data} ->
-          {"finished",
-          "#{data["appliance"]} · #{data["command"]} · #{inspect(data["value"])}"}
-
-        {"read_appliance", %{"ok" => false, "error" => error}} ->
-          {"failed", error}
+          {"finished", appliance_detail(data)}
 
         {"evaluate_math", %{"ok" => true, "value" => value}} ->
           {"finished", value}
 
-        {"evaluate_math", %{"ok" => false, "error" => error}} ->
-          {"failed", error}
+        {name, _} when name in ["control_appliance", "read_appliance", "evaluate_math"] ->
+          {"failed", "Unexpected tool result."}
 
         _ ->
           {"unavailable", "No matching tool implementation."}
@@ -130,6 +131,12 @@ defmodule Argus.Assistant.Tools do
         "data" => if(is_map(result), do: result)
       })
     end)
+  end
+
+  defp appliance_detail(data) do
+    [data["space"], data["appliance"], data["command"], data["value"]]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.map_join(" · ", fn value -> if is_binary(value), do: value, else: inspect(value) end)
   end
 
   def execute_tool_call(%{
@@ -166,6 +173,8 @@ defmodule Argus.Assistant.Tools do
           "name" => name
         }
       }) do
-    IO.puts("Unknown tool: #{name}")
+    %{"ok" => false, "error" => "No matching tool implementation: #{name}."}
   end
+
+  def execute_tool_call(_), do: %{"ok" => false, "error" => "Invalid tool call."}
 end

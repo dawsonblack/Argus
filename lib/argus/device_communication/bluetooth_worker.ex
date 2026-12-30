@@ -36,20 +36,21 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
     {:ok, %{appliance: appliance, port: port, connection: "connected"}}
   end
 
-  def handle_info({:send_command, _command}, %{connection: "disconnected"} = state) do
-    Phoenix.PubSub.broadcast_from(
-      Argus.PubSub,
-      self(),
-      CommandPipeline.appliance_topic(state.appliance.mac_address),
-      {:error, "Device is not connected"}
-    )
+  def handle_info({:send_command, command}, %{connection: "disconnected"} = state) do
+    CommandPipeline.publish_command_error(command, "Device is not connected")
     {:noreply, state}
   end
 
   def handle_info({:send_command, command}, %{port: port} = state) do
     IO.puts("BLUETOOTH WORKER SENDING COMMAND TO APPLIANCE")
     payload = Jason.encode!(command) <> "\n"
-    Port.command(port, payload)
+    try do
+      Port.command(port, payload)
+    rescue
+      error in [ArgumentError, ErlangError] ->
+        CommandPipeline.publish_command_error(command, Exception.message(error))
+    end
+
     {:noreply, state}
   end
 
@@ -73,6 +74,11 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
   def handle_info(message, state) do
     IO.puts("BLUETOOTH WORKER RECEIVED UNEXPECTED MESSAGE")
     IO.inspect(message)
+    {:noreply, state}
+  end
+
+  def handle_daemon_info(%{"command_result" => result}, state) do
+    CommandPipeline.publish_command_result(result)
     {:noreply, state}
   end
 

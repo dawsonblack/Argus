@@ -1194,6 +1194,67 @@ button,select,input,textarea {
   margin-top: 5px;
 }
 
+.tool-acknowledged .tool-result,
+.tool-finished .tool-result {
+  color: var(--green);
+}
+
+.tool-arguments {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tool-arguments > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  padding: 2px 3px;
+  border-radius: 3px;
+  list-style: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tool-arguments > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tool-arguments > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.tool-arguments[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.tool-arguments > summary:hover,
+.tool-arguments[open] > summary {
+  color: var(--gold-light);
+}
+
+.tool-arguments > summary:focus-visible {
+  outline: 2px solid var(--gold-light);
+  outline-offset: 2px;
+}
+
+.tool-arguments > p {
+  margin: 2px 0 4px 5px;
+  padding: 2px 0 2px 10px;
+  border-left: 1px solid var(--border);
+  line-height: 1.6;
+}
+
+.tool-timed_out .tool-result,
+.tool-timed_out > .argus-icon,
 .tool-failed .tool-result,
 .tool-failed > .argus-icon {
   color: var(--red);

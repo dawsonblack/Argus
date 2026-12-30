@@ -58,7 +58,7 @@ defmodule ArgusWeb.ChatLive do
 
       tool_text =
         Enum.map_join(message.tool_calls, " ", fn call ->
-          "#{call.name} #{tool_detail(call.arguments)}"
+          "#{call.name} #{tool_detail(call.arguments)} #{result_detail(call.result)} #{tool_status(tool_status_key(call.result))}"
         end)
 
       source_matches and
@@ -79,26 +79,45 @@ defmodule ArgusWeb.ChatLive do
   defp tool_title("read_appliance"), do: "Appliance read"
   defp tool_title("evaluate_math"), do: "Mathematical evaluation"
 
-  defp tool_title(name) do
+  defp tool_title(name) when is_binary(name) do
     name
     |> String.replace("_", " ")
     |> String.capitalize()
   end
 
-  defp tool_detail(arguments) do
+  defp tool_title(_), do: "Unknown tool"
+
+  defp tool_detail(arguments) when is_map(arguments) do
     arguments
     |> Enum.reject(fn {_key, value} -> is_nil(value) end)
     |> Enum.sort_by(&elem(&1, 0))
     |> Enum.map_join(" · ", fn {key, value} ->
-      "#{String.capitalize(key)}: #{if is_binary(value), do: value, else: inspect(value)}"
+      label = key |> to_string() |> String.replace("_", " ") |> String.capitalize()
+      "#{label}: #{format_tool_value(value)}"
     end)
   end
 
+  defp tool_detail(_), do: ""
+
+  defp format_tool_value(value) when is_binary(value), do: value
+  defp format_tool_value(value), do: inspect(value)
+
+  defp result_detail(%{"detail" => detail}) when not is_nil(detail), do: format_tool_value(detail)
+  defp result_detail(_), do: ""
+
+  defp tool_status("acknowledged"), do: "Acknowledged · State not verified"
   defp tool_status("dispatched"), do: "Dispatched · Not yet confirmed"
+  defp tool_status("timed_out"), do: "Timed out"
   defp tool_status("unavailable"), do: "Not implemented"
   defp tool_status("failed"), do: "Could not execute"
   defp tool_status("finished"), do: "Finished"
   defp tool_status(_), do: "Outcome unknown"
+
+  defp tool_status_key(%{"status" => status})
+       when status in ["acknowledged", "dispatched", "finished", "failed", "timed_out", "unavailable"],
+       do: status
+
+  defp tool_status_key(_), do: "unknown"
 
   def render(assigns) do
     ~H"""
@@ -190,7 +209,7 @@ defmodule ArgusWeb.ChatLive do
   attr :call, :map, required: true
   defp tool_row(assigns) do
     ~H"""
-    <div class={["tool-event", "tool-#{@call.result["status"]}"]}>
+    <div class={["tool-event", "tool-#{tool_status_key(@call.result)}"]}>
       <.glyph name="tool"/>
 
       <div class="tool-body">
@@ -199,16 +218,21 @@ defmodule ArgusWeb.ChatLive do
         </div>
 
         <strong>{tool_title(@call.name)}</strong>
-        <p>{tool_detail(@call.arguments)}</p>
+        <p :if={present?(result_detail(@call.result))}>{result_detail(@call.result)}</p>
+        <p :if={not present?(result_detail(@call.result)) and present?(tool_detail(@call.arguments))}>
+          {tool_detail(@call.arguments)}
+        </p>
+        <details :if={present?(result_detail(@call.result)) and present?(tool_detail(@call.arguments))} class="tool-arguments">
+          <summary>Arguments</summary>
+          <p>{tool_detail(@call.arguments)}</p>
+        </details>
 
-        <p :if={@call.result}>{@call.result["detail"]}</p>
-
-        <span :if={@call.result} class="tool-result">
-          {tool_status(@call.result["status"])}
+        <span class="tool-result">
+          {tool_status(tool_status_key(@call.result))}
         </span>
       </div>
 
-      <.glyph :if={@call.result["status"] == "failed"} name="alert"/>
+      <.glyph :if={tool_status_key(@call.result) in ["failed", "timed_out"]} name="alert"/>
     </div>
     """
   end

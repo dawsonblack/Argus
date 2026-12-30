@@ -38,6 +38,7 @@ npm-debug.log
 /venv
 /venv-zha
 /.tts_venv
+__pycache__
 
 /TTS
 

@@ -5,7 +5,7 @@ from enum import Enum
 
 import zhaquirks
 
-from zigpy.zcl import AttributeReportedEvent
+from zigpy.zcl import AttributeReportedEvent, foundation
 
 from zha.application.gateway import Gateway
 from zha.application.helpers import (
@@ -187,14 +187,24 @@ async def sendCommand(app, data):
     else:
         response = await cluster.command(command)
 
+    # Zigbee Default Response carries a ZCL status. A returned error status
+    # must not be treated as a successful command just because no exception
+    # was raised. Commands without an explicit status remain unconfirmed.
+    status = response if isinstance(response, foundation.Status) else getattr(response, "status", None)
+    if status is None and isinstance(response, (list, tuple)):
+        # Some zigpy response representations are sequences of command ID/status.
+        if len(response) in (1, 2) and isinstance(response[-1], foundation.Status):
+            status = response[-1]
+
+    if status is not None and status != foundation.Status.SUCCESS:
+        raise ValueError(f"Zigbee command rejected: {status}")
+
     if data.get("synchronous", False):
         send({
-            "synchronous_state_update": {
+            "command_result": {
                 "mac_address": str(device.ieee),
-                "endpoint": data["endpoint"],
-                "cluster": data["cluster"],
-                "data": jsonValue(response),
-                "request_id": data.get("request_id")
+                "request_id": data.get("request_id"),
+                "status": "acknowledged" if status is not None else "dispatched"
             }
         })
 
@@ -227,7 +237,14 @@ async def stdinLoop(app):
             if data and data.get("mac_address"):
                 error["mac_address"] = data["mac_address"]
 
-            send(error)
+            if data and data.get("synchronous"):
+                send({"command_result": {
+                    **error,
+                    "request_id": data.get("request_id"),
+                    "status": "timed_out" if isinstance(e, TimeoutError) else "failed"
+                }})
+            else:
+                send(error)
 
 
 async def connectAndListen():
@@ -279,4 +296,5 @@ async def connectAndListen():
             await gateway.shutdown()
 
 
-asyncio.run(connectAndListen())
+if __name__ == "__main__":
+    asyncio.run(connectAndListen())

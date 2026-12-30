@@ -3,10 +3,10 @@ defmodule Argus.Assistant.ApplianceToolsTest do
 
   alias Argus.Assistant.{ApplianceContext, Tools}
   alias Argus.Assistant.Tools.ControlAppliance
-  alias Argus.DeviceCommunication.CommandPipeline
+  alias Argus.DeviceCommunication.{CommandPipeline, ZigbeeWorker, BluetoothWorker}
   alias Argus.Homes
 
-  setup do
+  setup context do
     {:ok, home} = Homes.create_home(%{name: "House", address: "Test home"})
     {:ok, bedroom} = Homes.create_space(home, %{name: "Bedroom"})
     {:ok, kitchen} = Homes.create_space(home, %{name: "Kitchen"})
@@ -28,6 +28,10 @@ defmodule Argus.Assistant.ApplianceToolsTest do
 
     for device <- [bedroom_light, kitchen_light, whole_home, foreign_light] do
       Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(device.mac_address))
+    end
+
+    unless context[:manual_ack] do
+      Argus.SimulatedWriteResponder.start([bedroom_light, kitchen_light, whole_home, foreign_light])
     end
 
     %{
@@ -69,7 +73,7 @@ defmodule Argus.Assistant.ApplianceToolsTest do
     arguments = %{"appliance_name" => "Light", "space" => "Kitchen", "command" => "on", "value" => nil}
     call = %{"function" => %{"name" => "control_appliance", "arguments" => arguments}}
 
-    assert [%{"result" => %{"status" => "dispatched", "data" => data}}] =
+    assert [%{"result" => %{"status" => "acknowledged", "data" => data}}] =
              Task.async(fn -> Tools.execute_tool_calls([call]) end) |> Task.await()
 
     assert data == %{
@@ -77,7 +81,8 @@ defmodule Argus.Assistant.ApplianceToolsTest do
              "appliance" => "Light",
              "space" => "Kitchen",
              "command" => "on",
-             "value" => nil
+             "value" => nil,
+             "status" => "acknowledged"
            }
 
     assert_receive {:send_command, %{mac_address: "kitchen-light", command: 1}}
@@ -169,6 +174,131 @@ defmodule Argus.Assistant.ApplianceToolsTest do
     })
 
     assert %{"ok" => true, "space" => "Bedroom", "value" => 40} = Task.await(task)
+  end
+
+  @tag :manual_ack
+  test "write acknowledgment is correlated, and an unrelated report is not an acknowledgment",
+       %{bedroom: light} do
+    topic = CommandPipeline.synchronous_appliance_topic(light.mac_address)
+    Phoenix.PubSub.subscribe(Argus.PubSub, topic)
+
+    task = Task.async(fn -> execute("control_appliance", "on", nil) end)
+    assert_receive {:send_command, %{request_id: id, mac_address: mac}}, 1000
+    ZigbeeWorker.handle_daemon_info(%{"command_result" => %{
+      "request_id" => id + 1, "mac_address" => mac, "status" => "acknowledged"
+    }}, %{})
+    ZigbeeWorker.handle_daemon_info(%{"synchronous_state_update" => %{
+      "request_id" => id, "mac_address" => mac,
+      "data" => %{"attribute" => 0, "value" => 1}
+    }}, %{})
+    assert Task.yield(task, 20) == nil
+
+    ZigbeeWorker.handle_daemon_info(%{"command_result" => %{
+      "request_id" => id, "mac_address" => mac, "status" => "acknowledged"
+    }}, %{})
+    assert %{"status" => "acknowledged", "data" => %{"ok" => true}} = Task.await(task)
+  end
+
+  @tag :manual_ack
+  test "device rejection and missing explicit acknowledgment have distinct outcomes",
+       %{bedroom: light} do
+    Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.synchronous_appliance_topic(light.mac_address))
+
+    for {outcome, extra, expected} <- [
+          {"failed", %{"error" => "ZCL failure"}, "failed"},
+          {"dispatched", %{}, "dispatched"}
+        ] do
+      task = Task.async(fn -> execute("control_appliance", "on", nil) end)
+      assert_receive {:send_command, %{request_id: id, mac_address: mac}}, 1000
+
+      ZigbeeWorker.handle_daemon_info(%{"command_result" =>
+        Map.merge(%{"request_id" => id, "mac_address" => mac, "status" => outcome}, extra)
+      }, %{})
+
+      result = Task.await(task)
+      assert result["status"] == expected
+      if expected == "failed", do: assert(result["detail"] =~ "ZCL failure")
+    end
+  end
+
+  @tag :manual_ack
+  test "disconnected Zigbee worker and Bluetooth daemon errors reach the requesting tool",
+       %{bedroom: light} do
+    Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.synchronous_appliance_topic(light.mac_address))
+
+    task = Task.async(fn -> execute("control_appliance", "on", nil) end)
+    assert_receive {:send_command, payload}, 1000
+    ZigbeeWorker.handle_info({:send_command, payload}, %{connection: "disconnected"})
+    assert %{"status" => "failed", "detail" => detail} = Task.await(task)
+    assert detail =~ "Zigbee coordinator is not connected"
+
+    task = Task.async(fn -> execute("read_appliance", "brightness", nil) end)
+    assert_receive {:send_command, %{request_id: id, mac_address: mac}}, 1000
+    BluetoothWorker.handle_daemon_info(%{"command_result" => %{
+      "request_id" => id, "mac_address" => mac, "status" => "failed", "error" => "Read rejected"
+    }}, %{appliance: light})
+    assert %{"status" => "failed", "detail" => detail} = Task.await(task)
+    assert detail =~ "Read rejected"
+  end
+
+  @tag :manual_ack
+  test "Bluetooth write acknowledgment is returned to the assistant" do
+    home = Homes.get_home_by_slug("house")
+    bedroom = Homes.get_space_by_slug(home, "bedroom")
+    {:ok, noise_maker} = Homes.create_appliance(bedroom, %{
+      name: "Noise Maker", mac_address: "noise-maker", protocol: "bluetooth"
+    })
+    {:ok, _} = Homes.create_appliance_command(noise_maker, %{
+      name: "on", command_type: "write", uuid: "characteristic", command: [["static", [1]]]
+    })
+    Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.synchronous_appliance_topic(noise_maker.mac_address))
+
+    task = Task.async(fn ->
+      ControlAppliance.control_appliance(%{
+        "appliance_name" => "Noise Maker", "space" => "Bedroom", "command" => "on", "value" => nil
+      })
+    end)
+    assert_receive {:send_command, %{request_id: id, command: [1], mac_address: mac}}, 1000
+
+    BluetoothWorker.handle_daemon_info(%{"command_result" => %{
+      "request_id" => id, "mac_address" => mac, "status" => "acknowledged"
+    }}, %{appliance: noise_maker})
+
+    assert %{"ok" => true, "status" => "acknowledged"} = Task.await(task)
+  end
+
+  @tag :manual_ack
+  test "missing write response is timed out rather than reported successful", %{bedroom: light} do
+    Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.synchronous_appliance_topic(light.mac_address))
+    task = Task.async(fn -> execute("control_appliance", "on", nil) end)
+    assert_receive {:send_command, %{request_id: _}}, 1000
+    assert %{"status" => "timed_out", "data" => %{"ok" => false}, "detail" => detail} =
+             Task.await(task, 7000)
+    assert detail =~ "may have occurred"
+  end
+
+  test "unknown tools and invalid math arguments return structured outcomes" do
+    [unknown, math] = Tools.execute_tool_calls([
+      %{"function" => %{"name" => "not_a_tool", "arguments" => %{}}},
+      %{"function" => %{"name" => "evaluate_math", "arguments" => %{}}}
+    ])
+
+    assert unknown["result"]["status"] == "unavailable"
+    assert unknown["result"]["data"]["ok"] == false
+    assert math["result"]["status"] == "failed"
+    assert math["result"]["detail"] =~ "Invalid LaTeX"
+  end
+
+  defp execute(name, command, value) do
+    arguments = %{
+      "appliance_name" => "Light",
+      "space" => "Bedroom",
+      "command" => command,
+      "value" => value
+    }
+
+    [call] = Tools.execute_tool_calls([%{"function" => %{"name" => name, "arguments" => arguments}}])
+    call["result"]
   end
 
   defp appliance(parent, name, address) do

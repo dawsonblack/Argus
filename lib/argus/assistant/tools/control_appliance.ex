@@ -10,8 +10,9 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
     with {:ok, appliance, command} <- resolve_command(arguments, home_slug, "write"),
          {:ok, value} <- validate_value(command, normalize_value(arguments["value"])),
          {:ok, payload} <- build_payload(appliance, command, value),
-         :ok <- CommandPipeline.send_command_to_device(payload) do
+         {:ok, status} <- write_value(payload) do
       result(appliance, command, value)
+      |> Map.put("status", status)
     else
       {:error, reason} -> error(reason)
     end
@@ -89,7 +90,29 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
     }
   end
 
-  defp error(reason), do: %{"ok" => false, "error" => format_error(reason)}
+  defp error(reason) do
+    status = if reason in [:read_timeout, :write_timeout], do: "timed_out", else: "failed"
+    %{"ok" => false, "status" => status, "error" => format_error(reason)}
+  end
+
+  defp write_value(payload) do
+    case CommandPipeline.send_command_to_device_synchronously(payload) do
+      {:command_result, %{"status" => status}} when status in ["acknowledged", "dispatched"] ->
+        {:ok, status}
+
+      {:command_result, %{"status" => "failed", "error" => message}} ->
+        {:error, {:device_error, message}}
+
+      {:command_result, %{"status" => "timed_out"}} ->
+        {:error, :write_timeout}
+
+      :timeout ->
+        {:error, :write_timeout}
+
+      _ ->
+        {:error, :invalid_device_response}
+    end
+  end
 
   defp read_value(appliance, command) do
     payload = CommandPipeline.read_payload(appliance, command.name)
@@ -102,8 +125,17 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
           :error -> {:error, :read_failed}
         end
 
+      {:command_result, %{"status" => "failed", "error" => message}} ->
+        {:error, {:device_error, message}}
+
+      {:command_result, %{"status" => "timed_out"}} ->
+        {:error, :read_timeout}
+
       :timeout ->
         {:error, :read_timeout}
+
+      _ ->
+        {:error, :invalid_device_response}
     end
   end
 
@@ -232,7 +264,10 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
     do: "Provide the exact appliance_name, space (null for a whole-home appliance), and command name."
 
   defp format_error(:read_failed), do: "Could not interpret the appliance response."
-  defp format_error(:read_timeout), do: "The appliance did not respond."
+  defp format_error(:read_timeout), do: "The appliance did not respond to the read."
+  defp format_error(:write_timeout), do: "No write acknowledgment received; the action may have occurred."
+  defp format_error(:invalid_device_response), do: "Unexpected device response."
+  defp format_error({:device_error, message}), do: "Device error: #{message}"
 
   defp format_error(:ambiguous_appliance_command),
     do: "The appliance has duplicate matching commands."

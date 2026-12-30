@@ -95,6 +95,37 @@ defmodule ArgusWeb.StewardInterfaceTest do
     refute html =~ "Lamp · on"
   end
 
+  test "chat displays persisted acknowledged, completed, timeout and unknown outcomes", %{conn: conn} do
+    calls =
+      [
+        {"control_appliance", "acknowledged", "Kitchen · Lamp · on"},
+        {"read_appliance", "finished", "Kitchen · Lamp · power · on"},
+        {"evaluate_math", "finished", "42"},
+        {"control_appliance", "timed_out", "No write acknowledgment received"},
+        {"control_appliance", "unavailable", "No matching tool implementation."},
+        {"legacy_tool", nil, nil}
+      ]
+      |> Enum.with_index()
+      |> Enum.map(fn {{name, status, detail}, position} ->
+        %{
+          name: name,
+          arguments: %{"appliance_name" => "Lamp"},
+          position: position,
+          result: if(status, do: %{"status" => status, "detail" => detail}, else: nil)
+        }
+      end)
+
+    {:ok, _} = Chat.create_message(%{sender: "assistant", modality: "typed", text: "Tool outcomes", tool_calls: calls})
+    {:ok, view, _} = live(conn, ~p"/chat")
+    assert has_element?(view, ".tool-acknowledged .tool-result", "Acknowledged · State not verified")
+    assert has_element?(view, ".tool-finished .tool-result", "Finished")
+    assert has_element?(view, ".tool-timed_out .tool-result", "Timed out")
+    assert has_element?(view, ".tool-unavailable .tool-result", "Not implemented")
+    assert has_element?(view, ".tool-unknown .tool-result", "Outcome unknown")
+    refute has_element?(view, ".tool-acknowledged .tool-result", "Dispatched")
+    assert render(view) =~ "42"
+  end
+
   test "power buttons dispatch on and off for both switch types", %{conn: conn} do
     {:ok, home} = Homes.create_home(%{name: "Test residence", address: "Test address"})
     {:ok, space} = Homes.create_space(home, %{name: "Living room"})
