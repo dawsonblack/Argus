@@ -1,7 +1,7 @@
 defmodule Argus.Assistant.ApplianceToolsTest do
   use Argus.DataCase
 
-  alias Argus.Assistant.{ApplianceContext, LLM, Tools}
+  alias Argus.Assistant.{ApplianceContext, Tools}
   alias Argus.Assistant.Tools.ControlAppliance
   alias Argus.DeviceCommunication.CommandPipeline
   alias Argus.Homes
@@ -38,24 +38,21 @@ defmodule Argus.Assistant.ApplianceToolsTest do
     }
   end
 
-  test "directory contains scoped identities and exact read/write capabilities", devices do
+  test "directory contains scoped identities and exact read/write capabilities" do
     expected = [
              %{
-               :id => devices.bedroom.id,
                :name => "Light",
                :space => "Bedroom",
                :read => ["brightness"],
                :write => ["brightness", "on"]
              },
              %{
-               :id => devices.kitchen.id,
                :name => "Light",
                :space => "Kitchen",
                :read => ["brightness"],
                :write => ["brightness", "on"]
              },
              %{
-               :id => devices.whole_home.id,
                :name => "Thermostat",
                :space => nil,
                :read => [],
@@ -68,8 +65,8 @@ defmodule Argus.Assistant.ApplianceToolsTest do
     assert ApplianceContext.directory("missing-home") == "[]"
   end
 
-  test "exact ID controls only the selected appliance", %{kitchen: light} do
-    arguments = %{"appliance_id" => light.id, "command" => "on", "value" => nil}
+  test "exact name and space control only the selected appliance" do
+    arguments = %{"appliance_name" => "Light", "space" => "Kitchen", "command" => "on", "value" => nil}
     call = %{"function" => %{"name" => "control_appliance", "arguments" => arguments}}
 
     assert [%{"result" => %{"status" => "dispatched", "data" => data}}] =
@@ -77,7 +74,6 @@ defmodule Argus.Assistant.ApplianceToolsTest do
 
     assert data == %{
              "ok" => true,
-             "appliance_id" => light.id,
              "appliance" => "Light",
              "space" => "Kitchen",
              "command" => "on",
@@ -88,28 +84,35 @@ defmodule Argus.Assistant.ApplianceToolsTest do
     refute_received {:send_command, _}
   end
 
-  test "home-level appliances are accessible", %{whole_home: device} do
-    assert %{"ok" => true, "space" => nil} = write(device.id, "on", nil)
+  test "home-level appliances are accessible" do
+    assert %{"ok" => true, "space" => nil} = write("Thermostat", nil, "on", nil)
     assert_receive {:send_command, %{mac_address: "thermostat", command: 1}}
   end
 
-  test "rejects foreign appliances, invalid IDs, unknown commands and lifecycle commands",
-       devices do
-    for {id, command} <- [
-          {devices.foreign.id, "on"},
-          {0, "on"},
-          {10_000_000_000_000_000_000, "on"},
-          {to_string(devices.bedroom.id), "on"},
-          {devices.bedroom.id, "ON"},
-          {devices.bedroom.id, "power"},
-          {devices.bedroom.id, "handshake"}
+  test "rejects foreign appliances, invalid targets, unknown commands and lifecycle commands" do
+    for {name, space, command} <- [
+          {"Light", nil, "on"},
+          {"Light", "Attic", "on"},
+          {"Missing", "Bedroom", "on"},
+          {0, "Bedroom", "on"},
+          {"Light", 0, "on"},
+          {"Light", "Bedroom", "ON"},
+          {"Light", "Bedroom", "power"},
+          {"Light", "Bedroom", "handshake"}
         ] do
-      assert %{"ok" => false} = write(id, command, nil)
+      assert %{"ok" => false} = write(name, space, command, nil)
     end
 
     assert %{"ok" => false} =
+             ControlAppliance.control_appliance(%{
+               "appliance_name" => "Light",
+               "command" => "on"
+             })
+
+    assert %{"ok" => false} =
              ControlAppliance.read_appliance(%{
-               "appliance_id" => devices.bedroom.id,
+               "appliance_name" => "Light",
+               "space" => "Bedroom",
                "command" => "on"
              })
 
@@ -118,25 +121,25 @@ defmodule Argus.Assistant.ApplianceToolsTest do
 
   test "duplicate exact commands fail without dispatching", %{bedroom: light} do
     command(light, "on", "write", [["static", 2]])
-    assert %{"ok" => false} = write(light.id, "on", nil)
+    assert %{"ok" => false} = write("Light", "Bedroom", "on", nil)
     refute_received {:send_command, _}
   end
 
   test "preserves numeric normalization and rejects invalid slider values", %{bedroom: light} do
     for value <- [50, 50.0, "50.0"] do
-      assert %{"ok" => true, "value" => 50} = write(light.id, "brightness", value)
+      assert %{"ok" => true, "value" => 50} = write("Light", "Bedroom", "brightness", value)
       assert_receive {:send_command, %{command: 50}}
     end
 
     for value <- [nil, -1, 101, "low"] do
-      assert %{"ok" => false} = write(light.id, "brightness", value)
+      assert %{"ok" => false} = write("Light", "Bedroom", "brightness", value)
     end
 
-    assert %{"ok" => false} = write(light.id, "on", 1)
+    assert %{"ok" => false} = write("Light", "Bedroom", "on", 1)
     refute_received {:send_command, _}
 
     command(light, "color", "write", [["lookup", [["red", 42]]]])
-    assert %{"ok" => true, "value" => "red"} = write(light.id, "color", "red")
+    assert %{"ok" => true, "value" => "red"} = write("Light", "Bedroom", "color", "red")
     assert_receive {:send_command, %{command: 42}}
   end
 
@@ -147,7 +150,8 @@ defmodule Argus.Assistant.ApplianceToolsTest do
     task =
       Task.async(fn ->
         ControlAppliance.read_appliance(%{
-          "appliance_id" => light.id,
+          "appliance_name" => "Light",
+          "space" => "Bedroom",
           "command" => "brightness"
         })
       end)
@@ -188,10 +192,11 @@ defmodule Argus.Assistant.ApplianceToolsTest do
     command
   end
 
-  defp write(id, command, value) do
+  defp write(name, space, command, value) do
     Task.async(fn ->
       ControlAppliance.control_appliance(%{
-        "appliance_id" => id,
+        "appliance_name" => name,
+        "space" => space,
         "command" => command,
         "value" => value
       })

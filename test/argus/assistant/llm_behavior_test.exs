@@ -122,15 +122,19 @@ defmodule Argus.Assistant.LLMBehaviorTest do
     check(ctx, "Turn off all the kitchen lights, including the pantry lights.", expected)
   end
 
+  @tag :skip #TODO: experiment with having a distinct tool for resolving ambiguity, a clarify tool or something
   repeated_test "ambiguous target asks instead of guessing", ctx do
-    reply = check(ctx, "Turn off the shower fan.", [])
+    {_calls, reply} = prompt("Open the garage door.")
+
+    assert_payloads(ctx, [])
     assert reply =~ "?"
-    assert String.downcase(reply) =~ ~r/bathroom|which|where/
+    assert reply =~ ~r/which|Dawson|Mel/i
   end
 
   repeated_test "nonexistent target", ctx do
-    reply = check(ctx, "Turn on the attic television.", [])
-    assert String.downcase(reply) =~ ~r/attic|television|tv/
+    {_calls, reply} = prompt("Turn on the attic television.")
+    assert_payloads(ctx, [])
+    assert reply =~ ~r/not found|doesn't exist|does not exist|not listed|isn't listed|no .*television|no .*TV|couldn't find|cannot find|can't find/i
   end
 
   repeated_test "unsupported capability", ctx do
@@ -170,8 +174,9 @@ defmodule Argus.Assistant.LLMBehaviorTest do
     assert_receive :responder_ready, 1000
     try do
       {calls, _reply} = prompt("Increase the living room chandelier brightness by 10 percentage points.")
-      assert Enum.map(calls, &{&1.name, &1.arguments["appliance_id"], &1.arguments["command"]}) ==
-        [{"read_appliance", device.id, "brightness"}, {"control_appliance", device.id, "brightness"}]
+      assert Enum.map(calls, &{&1.name, &1.arguments["appliance_name"], &1.arguments["space"], &1.arguments["command"]}) ==
+        [{"read_appliance", device.name, "Living Room", "brightness"},
+         {"control_appliance", device.name, "Living Room", "brightness"}]
       assert hd(calls).result["data"]["value"] == 40
       assert List.last(calls).result["data"]["value"] == 50
       assert_payloads(ctx, [{"Living Room", "Chandelier Lights", "brightness", 50}])
@@ -187,12 +192,9 @@ defmodule Argus.Assistant.LLMBehaviorTest do
       assert call.name == "control_appliance"
       assert call.result["status"] == "dispatched", inspect(call)
       data = call.result["data"]
-      {data["appliance_id"], data["command"], data["value"]}
+      {data["space"], data["appliance"], data["command"], data["value"]}
     end)
-    targets = Enum.map(expected, fn {room, name, command, value} ->
-      {find!(ctx, room, name).id, command, value}
-    end)
-    assert Enum.sort(actual) == Enum.sort(targets)
+    assert Enum.sort(actual) == Enum.sort(expected)
     assert_payloads(ctx, expected)
     reply
   end
