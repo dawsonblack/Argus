@@ -301,6 +301,4 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
 
   defp format_error({:command_value_rejected, reason}),
     do: "The selected command rejected the supplied value: #{reason}"
-
-  defp format_error(reason), do: inspect(reason)
 end

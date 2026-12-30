@@ -47,7 +47,7 @@ defmodule ArgusWeb.ChatLive do
   defp timestamp(_), do: ""
   defp day(%DateTime{} = time), do: Calendar.strftime(time, "%A, %B %d, %Y")
   defp day(_), do: "Undated"
-  defp matches?(text, query), do: String.contains?(String.downcase(text || ""), String.downcase(query))
+  defp matches?(text, query), do: String.contains?(String.downcase(text), String.downcase(query))
 
   defp timeline(messages, query, modality, sender) do
     messages
