@@ -1194,6 +1194,22 @@ button,select,input,textarea {
   margin-top: 5px;
 }
 
+.tool-acknowledged .tool-result,
+.tool-finished .tool-result {
+  color: var(--green);
+}
+
+.tool-arguments {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tool-arguments summary {
+  cursor: pointer;
+}
+
+.tool-timed_out .tool-result,
+.tool-timed_out > .argus-icon,
 .tool-failed .tool-result,
 .tool-failed > .argus-icon {
   color: var(--red);

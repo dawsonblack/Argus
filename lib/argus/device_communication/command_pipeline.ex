@@ -154,9 +154,12 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
     )
   end
 
-  def send_command_to_device_synchronously(payload) do
+  # Both reads and writes use a correlated response. A write acknowledgment
+  # is not an independent report of the resulting appliance state.
+  def send_command_to_device_synchronously(payload, timeout \\ 5000) do
     topic = synchronous_appliance_topic(payload.mac_address)
     request_id = System.unique_integer([:positive, :monotonic])
+    read? = payload[:command_type] == "read" or payload[:command] == "read"
 
     :ok = Phoenix.PubSub.subscribe(Argus.PubSub, topic)
 
@@ -169,15 +172,39 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
       Argus.PubSub, self(), topic, {:send_command, payload}
     )
 
-    response =
+    try do
       receive do
-        {:state_update, %{"request_id" => ^request_id}} = msg -> msg
+        {:state_update, %{"request_id" => ^request_id}} = msg when read? -> msg
+        {:command_result, %{"request_id" => ^request_id}} = msg -> msg
       after
-        5000 -> :timeout
+        timeout -> :timeout
       end
+    after
+      Phoenix.PubSub.unsubscribe(Argus.PubSub, topic)
+    end
+  end
 
-    Phoenix.PubSub.unsubscribe(Argus.PubSub, topic)
-    response
+  def publish_command_result(%{"mac_address" => mac, "request_id" => id} = result)
+      when is_binary(mac) and is_integer(id) do
+    Phoenix.PubSub.broadcast_from(
+      Argus.PubSub, self(), synchronous_appliance_topic(mac), {:command_result, result}
+    )
+  end
+
+  def publish_command_result(_result), do: :ok
+
+  # Workers can reject a request before it reaches the Python daemon.
+  def publish_command_error(command, message) do
+    publish_command_result(%{
+      "mac_address" => command.mac_address,
+      "request_id" => Map.get(command, :request_id),
+      "status" => "failed",
+      "error" => message
+    })
+
+    Phoenix.PubSub.broadcast_from(
+      Argus.PubSub, self(), appliance_topic(command.mac_address), {:error, message}
+    )
   end
 
   def device_command_payload(appliance, command_name, command_type, user_input \\ nil) do #TODO: get rid of this and replace it in device worker

@@ -21,7 +21,7 @@ def run_with_timeout(latex, timeout=TIMEOUT_SECONDS):
         )
         return json.loads(worker.stdout)
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "Mathematical evaluation timed out."}
+        return {"ok": False, "status": "timed_out", "error": "Mathematical evaluation timed out."}
     except (OSError, subprocess.CalledProcessError, ValueError):
         return {"ok": False, "error": "Mathematical evaluation failed."}
 

@@ -47,6 +47,9 @@ async def connectAndListen(mac_address, uuid, handshake, read):
 
             while True:
                 line = await asyncio.get_event_loop().run_in_executor(None, sys.stdin.readline)
+                if not line:
+                    return
+                data = None
                 try:
                     data = json.loads(line.strip())
 
@@ -70,11 +73,25 @@ async def connectAndListen(mac_address, uuid, handshake, read):
                     # Write command
                     await client.write_gatt_char(uuid, bytearray(command), response=True)
 
-                    # Optionally send back confirmation
-                    #print(json.dumps({"status": "command_sent", "mac_address": mac_address}), flush=True)
+                    # A successful GATT write-with-response is a protocol acknowledgment,
+                    # not a guarantee that the physical appliance reached the target.
+                    if synchronous:
+                        print(json.dumps({"command_result": {
+                            "mac_address": mac_address,
+                            "request_id": data.get("request_id"),
+                            "status": "acknowledged"
+                        }}), flush=True)
 
                 except Exception as e:
-                    print(json.dumps({"error": str(e), "mac_address": mac_address}), flush=True)
+                    if data and data.get("synchronous"):
+                        print(json.dumps({"command_result": {
+                            "mac_address": mac_address,
+                            "request_id": data.get("request_id"),
+                            "status": "timed_out" if isinstance(e, TimeoutError) else "failed",
+                            "error": str(e)
+                        }}), flush=True)
+                    else:
+                        print(json.dumps({"error": str(e), "mac_address": mac_address}), flush=True)
 
     except Exception as e:
         print(json.dumps({"error": str(e), "mac_address": mac_address}), flush=True)
@@ -93,6 +110,7 @@ def main():
     read = initial_payload.get("read")
     asyncio.run(connectAndListen(mac_address, uuid, handshake, read))
 
-main()
+if __name__ == "__main__":
+    main()
 
 #{"command":[6,224,226,230,109,168,200,255,255],"mac_address":"BA38DF23-BA87-3204-BF7C-F63DCFDBBB1F","uuid":"90759319-1668-44da-9ef3-492d593bd1e5","read":"80C37F00-CC16-11E4-8830-0800200C9A66"}

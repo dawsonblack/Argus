@@ -153,7 +153,7 @@ defmodule Argus.Assistant do
     Select the exact appliance name, space and command from this directory, respecting the requested room. If the target is ambiguous, ask for clarification rather than guessing.
     Use read_appliance to determine current appliance state. For relative adjustments, read the current value before deciding on an absolute target and calling control_appliance.
     Slider values are numeric percentages from 0 to 100, subject to command-specific limits. Use null for write commands that do not take a value.
-    Use the appliance identity and space returned by the tool. A dispatched write is not confirmation of the resulting device state.
+    Use the appliance identity and space returned by the tool. A dispatched or acknowledged write is not confirmation of the resulting physical device state. Report failures and timeouts accurately; a timed-out write may have occurred, so do not automatically repeat it.
     """
   end
 end

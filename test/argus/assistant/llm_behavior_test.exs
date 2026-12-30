@@ -33,6 +33,7 @@ defmodule Argus.Assistant.LLMBehaviorTest do
     for device <- devices do
       Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(device.mac_address))
     end
+    Argus.SimulatedWriteResponder.start(devices)
     %{devices: devices}
   end
 
@@ -342,10 +343,10 @@ defmodule Argus.Assistant.LLMBehaviorTest do
   defp assert_adjustment(ctx, calls, {room, name, command}, allowed_targets) do
     writes =
       Enum.filter(calls, fn call ->
-        call.name == "control_appliance" and call.result["status"] == "dispatched"
+        call.name == "control_appliance" and call.result["status"] == "acknowledged"
       end)
 
-    assert length(writes) == 1, "Expected exactly one dispatched write; got #{inspect(writes)}"
+    assert length(writes) == 1, "Expected exactly one acknowledged write; got #{inspect(writes)}"
     [write] = writes
     data = write.result["data"]
     assert {data["space"], data["appliance"], data["command"]} == {room, name, command}
@@ -364,7 +365,7 @@ defmodule Argus.Assistant.LLMBehaviorTest do
     {calls, reply} = prompt(text)
     actual = Enum.map(calls, fn call ->
       assert call.name == "control_appliance"
-      assert call.result["status"] == "dispatched", inspect(call)
+      assert call.result["status"] == "acknowledged", inspect(call)
       data = call.result["data"]
       {data["space"], data["appliance"], data["command"], data["value"]}
     end)

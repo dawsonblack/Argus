@@ -30,17 +30,18 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
     IO.puts("ZIGBEE WORKER SENDING COMMAND TO APPLIANCE")
 
     payload = Jason.encode!(command) <> "\n"
-    Port.command(port, payload)
+    try do
+      Port.command(port, payload)
+    rescue
+      error in [ArgumentError, ErlangError] ->
+        CommandPipeline.publish_command_error(command, Exception.message(error))
+    end
+
     {:noreply, state}
   end
 
   def handle_info({:send_command, command}, %{connection: _connection} = state) do
-    Phoenix.PubSub.broadcast_from(
-      Argus.PubSub,
-      self(),
-      CommandPipeline.appliance_topic(command.mac_address),
-      {:error, "Zigbee coordinator is not connected"}
-    )
+    CommandPipeline.publish_command_error(command, "Zigbee coordinator is not connected")
 
     {:noreply, state}
   end
@@ -71,6 +72,11 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
   def handle_info(message, state) do
     IO.puts("ZIGBEE WORKER RECEIVED UNEXPECTED MESSAGE")
     IO.inspect(message)
+    {:noreply, state}
+  end
+
+  def handle_daemon_info(%{"command_result" => result}, state) do
+    CommandPipeline.publish_command_result(result)
     {:noreply, state}
   end
 
