@@ -1,5 +1,6 @@
 defmodule Argus.DeviceCommunication.BluetoothWorker do
   use GenServer
+  require Logger
 
   alias Argus.DeviceCommunication.CommandPipeline
   alias Argus.Homes
@@ -59,8 +60,9 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
     |> handle_daemon_info(state)
   end
 
-  def handle_info({_, {:exit_status, _}}, %{appliance: appliance} = state) do
-    IO.puts("BLUETOOTH DAEMON HAS SHUT DOWN")
+  def handle_info({_, {:exit_status, status}}, %{appliance: appliance} = state) do
+    level = if status == 0, do: :warning, else: :error
+    Logger.log(level, "Bluetooth daemon: exited for device #{appliance.mac_address} (status #{status})")
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
@@ -71,8 +73,7 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
   end
 
   def handle_info(message, state) do
-    IO.puts("BLUETOOTH WORKER RECEIVED UNEXPECTED MESSAGE")
-    IO.inspect(message)
+    Logger.warning("Bluetooth worker: unexpected message: #{inspect(message)}")
     {:noreply, state}
   end
 
@@ -112,6 +113,7 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
   end
 
   def handle_daemon_info(%{"error" => error_msg}, %{appliance: appliance} = state) do
+    Logger.warning("Bluetooth daemon: device #{appliance.mac_address} reported an error: #{error_msg}")
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
@@ -122,8 +124,7 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
   end
 
   def handle_daemon_info(message, state) do
-    IO.puts("UNEXPECTED BLUETOOTH DAEMON MESSAGE")
-    IO.inspect(message)
+    Logger.warning("Bluetooth daemon: unexpected message: #{inspect(message)}")
     {:noreply, state}
   end
 end

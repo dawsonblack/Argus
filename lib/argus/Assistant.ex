@@ -1,5 +1,6 @@
 defmodule Argus.Assistant do
   use GenServer
+  require Logger
 
   alias Argus.Chat
   alias Argus.Assistant.LLM
@@ -31,7 +32,7 @@ defmodule Argus.Assistant do
         Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :idle})
 
       {:error, reason} ->
-        IO.inspect(reason, label: "ASSISTANT ERROR")
+        Logger.error("Assistant: response failed: #{inspect(reason)}")
         Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :error})
     end
 

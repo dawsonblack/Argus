@@ -1,5 +1,6 @@
 defmodule Argus.DeviceCommunication.ZigbeeWorker do
   use GenServer
+  require Logger
 
   alias Argus.DeviceCommunication.CommandPipeline
 
@@ -51,7 +52,8 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
   end
 
   def handle_info({_, {:exit_status, status}}, state) do
-    IO.puts("ZIGBEE DAEMON HAS SHUT DOWN WITH STATUS #{status}")
+    level = if status == 0, do: :warning, else: :error
+    Logger.log(level, "Zigbee daemon: exited (status #{status})")
 
     Argus.Homes.list_appliances()
     |> Enum.filter(&(&1.protocol == "zigbee"))
@@ -68,8 +70,7 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
   end
 
   def handle_info(message, state) do
-    IO.puts("ZIGBEE WORKER RECEIVED UNEXPECTED MESSAGE")
-    IO.inspect(message)
+    Logger.warning("Zigbee worker: unexpected message: #{inspect(message)}")
     {:noreply, state}
   end
 
@@ -113,9 +114,8 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
     {:noreply, %{state | connection: connection}}
   end
 
-  def handle_daemon_info(%{"error" => error_msg, "mac_address" => mac_address} = msg, state) do
-    IO.puts("ZIGBEE DAEMON DEVICE SPECIFIC ERROR for #{mac_address}: #{error_msg}")
-    IO.inspect(msg)
+  def handle_daemon_info(%{"error" => error_msg, "mac_address" => mac_address}, state) do
+    Logger.warning("Zigbee daemon: device #{mac_address} reported an error: #{error_msg}")
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
@@ -127,7 +127,7 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
   end
 
   def handle_daemon_info(%{"error" => error_msg}, state) do
-    IO.puts("ZIGBEE DAEMON ERROR: #{error_msg}")
+    Logger.error("Zigbee daemon: #{error_msg}")
 
     Argus.Homes.list_appliances()
     |> Enum.filter(&(&1.protocol == "zigbee"))
@@ -144,8 +144,7 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
   end
 
   def handle_daemon_info(message, state) do
-    IO.puts("UNEXPECTED ZIGBEE DAEMON MESSAGE")
-    IO.inspect(message)
+    Logger.warning("Zigbee daemon: unexpected message: #{inspect(message)}")
     {:noreply, state}
   end
 end
