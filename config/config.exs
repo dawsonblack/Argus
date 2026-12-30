@@ -14,7 +14,7 @@ config :argus,
   #CHANGEME when these are different for your situation
   ollama_port: 11434,
   ollama_model: "qwen3:8b",
-  ollama_context_window: 16384
+  ollama_context_window: 8192
 
 # Configures the endpoint
 config :argus, ArgusWeb.Endpoint,
