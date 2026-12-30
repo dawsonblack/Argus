@@ -20,11 +20,8 @@ defmodule Argus.Application do
       ArgusWeb.Endpoint,
 
       {Registry, keys: :unique, name: Argus.DeviceRegistry},
-      Argus.Assistant,
-      #CHANGEME when you don't want devices to be conected to automatically on startup. Will fail if database does not have real device data
-      Argus.DeviceCommunication.BluetoothSupervisor,
-      Argus.DeviceCommunication.ZigbeeWorker
-    ]
+      Argus.Assistant
+    ] ++ device_workers() #CHANGEME remove this when you don't want devices to be conected to automatically on startup. Will fail if database does not have real device data
 
     # See https://hexdocs.pm/elixir/Supervisor.html
     # for other strategies and supported options
@@ -38,5 +35,16 @@ defmodule Argus.Application do
   def config_change(changed, _new, removed) do
     ArgusWeb.Endpoint.config_change(changed, removed)
     :ok
+  end
+
+  defp device_workers do
+    if Application.get_env(:argus, :start_device_workers, true) do
+      [
+        Argus.DeviceCommunication.BluetoothSupervisor,
+        Argus.DeviceCommunication.ZigbeeWorker
+      ]
+    else
+      []
+    end
   end
 end

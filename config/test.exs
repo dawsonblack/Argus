@@ -23,6 +23,9 @@ config :argus, ArgusWeb.Endpoint,
 # In test we don't send emails
 config :argus, Argus.Mailer, adapter: Swoosh.Adapters.Test
 
+# making sure that tests don't try to connect to fake appliances
+config :argus, :start_device_workers, false
+
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false
 

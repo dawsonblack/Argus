@@ -81,24 +81,6 @@ Homes.create_appliance_command(noise_maker,
                 ["reverse", 0x01]]})
 
 Homes.create_appliance_command(noise_maker,
-      %{name: "on",
-      command_type: "read",
-      uuid: "80c37f00-cc16-11e4-8830-0800200c9a66",
-      command: [["charat", 3],
-                ["int", 10],
-                ["eq", 1],
-                ["ifelse", "on", "off"]]})
-
-Homes.create_appliance_command(noise_maker,
-      %{name: "off",
-      command_type: "read",
-      uuid: "80c37f00-cc16-11e4-8830-0800200c9a66",
-      command: [["charat", 3],
-                ["int", 10],
-                ["eq", 1],
-                ["ifelse", "on", "off"]]})
-
-Homes.create_appliance_command(noise_maker,
       %{name: "power",
       command_type: "read",
       uuid: "80c37f00-cc16-11e4-8830-0800200c9a66",
