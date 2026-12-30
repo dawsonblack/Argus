@@ -15,7 +15,10 @@ defmodule Argus.Assistant.LLM do
       "messages" => messages,
       "tools" => Tools.definitions(),
       "think" => false,
-      "stream" => false
+      "stream" => false,
+      "options" => %{
+        "num_ctx" => Application.get_env(:argus, :ollama_context_window)
+      }
     }
 
     # TODO: remove once timeout behavior is understood.
