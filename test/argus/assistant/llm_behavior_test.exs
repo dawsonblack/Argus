@@ -186,6 +186,180 @@ defmodule Argus.Assistant.LLMBehaviorTest do
     end
   end
 
+  # Natural-language levels don't have a unique numerical meaning. These ranges
+  # define acceptable outcomes without hard-coding a particular model response.
+  @tag :adjustment
+  repeated_test "qualitative low brightness", ctx do
+    check_adjustment(
+      ctx,
+      "Set the living room chandelier brightness to low.",
+      {"Living Room", "Chandelier Lights", "brightness"},
+      1..30
+    )
+  end
+
+  @tag :adjustment
+  repeated_test "qualitative medium brightness", ctx do
+    check_adjustment(
+      ctx,
+      "Set the dining room chandelier to medium brightness.",
+      {"Dining Room", "Chandelier Lights", "brightness"},
+      35..65
+    )
+  end
+
+  @tag :adjustment
+  repeated_test "qualitative high volume", ctx do
+    check_adjustment(
+      ctx,
+      "Set the theater speakers to a high volume.",
+      {"Theater", "Speakers", "volume"},
+      70..100
+    )
+  end
+
+  @tag :adjustment
+  repeated_test "qualitative relative brightness increase", ctx do
+    check_relative_adjustment(
+      ctx,
+      "Make the living room chandelier a little brighter.",
+      {"Living Room", "Chandelier Lights", "brightness"},
+      30,
+      31..50
+    )
+  end
+
+  @tag :adjustment
+  repeated_test "qualitative relative brightness decrease", ctx do
+    check_relative_adjustment(
+      ctx,
+      "Dim the living room chandelier a little.",
+      {"Living Room", "Chandelier Lights", "brightness"},
+      70,
+      50..69
+    )
+  end
+
+  @tag :adjustment
+  repeated_test "relative multiplicative brightness adjustment", ctx do
+    check_relative_adjustment(
+      ctx,
+      "Make the living room chandelier twice as bright.",
+      {"Living Room", "Chandelier Lights", "brightness"},
+      30,
+      60..60
+    )
+  end
+
+  @tag :adjustment
+  repeated_test "relative adjustment respects maximum", ctx do
+    check_relative_adjustment(
+      ctx,
+      "Increase the living room chandelier brightness by 20 percentage points",
+      {"Living Room", "Chandelier Lights", "brightness"},
+      60,
+      80..80
+    )
+  end
+
+  defp check_adjustment(ctx, text, {room, name, command}, allowed_targets) do
+    {calls, _reply} = prompt(text)
+    assert_adjustment(ctx, calls, {room, name, command}, allowed_targets)
+  end
+
+  defp check_relative_adjustment(
+         ctx,
+         text,
+         {room, name, command} = target,
+         current,
+         allowed_targets
+       ) do
+    device = find!(ctx, room, name)
+    read_payload = CommandPipeline.read_payload(device, command)
+    topic = CommandPipeline.synchronous_appliance_topic(device.mac_address)
+    parent = self()
+
+    responder =
+      spawn_link(fn ->
+        Phoenix.PubSub.subscribe(Argus.PubSub, topic)
+        send(parent, {:level_responder_ready, self()})
+        respond_to_level_reads(topic, read_payload, current)
+      end)
+
+    try do
+      assert_receive {:level_responder_ready, ^responder}, 1000
+      {calls, _reply} = prompt(text)
+      write = assert_adjustment(ctx, calls, target, allowed_targets)
+
+      # A successful live read of the correct property must precede the write.
+      # Other tools (e.g. math) are permitted; the model may choose how to calculate.
+      preceding_calls = Enum.take_while(calls, &(&1 != write))
+
+      assert Enum.any?(preceding_calls, fn call ->
+               call.name == "read_appliance" and
+                 call.result["status"] == "finished" and
+                 call.result["data"]["space"] == room and
+                 call.result["data"]["appliance"] == name and
+                 call.result["data"]["command"] == command and
+                 call.result["data"]["value"] == current
+             end),
+             "Expected a successful read of #{room}/#{name} #{command} at #{current} before writing"
+    after
+      Process.unlink(responder)
+      Process.exit(responder, :kill)
+    end
+  end
+
+  defp respond_to_level_reads(topic, expected_payload, current) do
+    receive do
+      {:send_command, %{request_id: id} = payload} ->
+        if Map.drop(payload, [:request_id, :synchronous]) == expected_payload do
+          state = simulated_level_state(expected_payload, current)
+
+          Phoenix.PubSub.broadcast(
+            Argus.PubSub,
+            topic,
+            {:state_update, Map.put(state, "request_id", id)}
+          )
+        end
+
+        respond_to_level_reads(topic, expected_payload, current)
+    end
+  end
+
+  defp simulated_level_state(%{cluster: cluster, endpoint: endpoint, command: attribute}, current) do
+    %{
+      "cluster" => cluster,
+      "endpoint" => endpoint,
+      "data" => %{"attribute" => attribute, "value" => div(current * 254 + 50, 100)}
+    }
+  end
+
+  defp simulated_level_state(%{uuid: uuid}, current) do
+    %{"uuid" => uuid, "data" => current |> Integer.to_string(16) |> String.pad_leading(2, "0")}
+  end
+
+  defp assert_adjustment(ctx, calls, {room, name, command}, allowed_targets) do
+    writes =
+      Enum.filter(calls, fn call ->
+        call.name == "control_appliance" and call.result["status"] == "dispatched"
+      end)
+
+    assert length(writes) == 1, "Expected exactly one dispatched write; got #{inspect(writes)}"
+    [write] = writes
+    data = write.result["data"]
+    assert {data["space"], data["appliance"], data["command"]} == {room, name, command}
+
+    value = data["value"]
+
+    assert is_integer(value) and value in allowed_targets,
+           "Expected a numeric target in #{inspect(allowed_targets)}; got #{inspect(value)}"
+
+    # Verify the sole actual write payload, not just the model's tool arguments.
+    assert_payloads(ctx, [{room, name, command, value}])
+    write
+  end
+
   defp check(ctx, text, expected) do
     {calls, reply} = prompt(text)
     actual = Enum.map(calls, fn call ->
