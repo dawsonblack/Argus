@@ -44,8 +44,6 @@ defmodule Argus.Assistant.LLM do
   end
 
   defp handle_ollama_response({:ok, decoded}) do
-    IO.inspect(decoded, label: "OLLAMA RESPONSE", pretty: true)
-
     message = decoded["message"]
 
     tool_calls =

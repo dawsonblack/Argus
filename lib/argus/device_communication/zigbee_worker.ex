@@ -27,8 +27,6 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
 
 
   def handle_info({:send_command, command}, %{connection: "connected", port: port} = state) do
-    IO.puts("ZIGBEE WORKER SENDING COMMAND TO APPLIANCE")
-
     payload = Jason.encode!(command) <> "\n"
     try do
       Port.command(port, payload)
@@ -81,7 +79,6 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
   end
 
   def handle_daemon_info(%{"synchronous_state_update" => %{"mac_address" => mac_address} = state_update}, state) do
-    IO.puts("ZIGBEE WORKER RECEIVED SYNCHRONOUS STATE UPDATE, SENDING TO TOPIC appliance-sync:#{mac_address}")
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),
@@ -92,8 +89,6 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
   end
 
   def handle_daemon_info(%{"state_update" => %{"mac_address" => mac_address} = state_update}, state) do
-    IO.puts("ZIGBEE WORKER RECEIVED STATE UPDATE, SENDING TO TOPIC appliance:#{mac_address}")
-    IO.inspect(state_update)
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),

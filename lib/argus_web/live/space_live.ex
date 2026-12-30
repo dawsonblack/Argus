@@ -20,7 +20,6 @@ defmodule ArgusWeb.SpaceLive do
 
     if connected?(socket) do
       Enum.each(space.appliances, fn appliance ->
-        IO.puts("Subscribing to appliance:#{appliance.mac_address}")
         Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(appliance.mac_address))
 
         Enum.each(Homes.list_commands_of_type_in_appliance(appliance, "read"), fn command ->
