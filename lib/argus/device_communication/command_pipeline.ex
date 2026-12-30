@@ -12,7 +12,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
       command:
         cmd.command
         |> Jason.decode!()
-        |> rf_command(user_input)
+        |> execute_pipeline(user_input)
     }
   end
 
@@ -26,7 +26,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
       command:
         cmd.command
         |> Jason.decode!()
-        |> rf_command(user_input)
+        |> execute_pipeline(user_input)
     }
   end
 
@@ -38,7 +38,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
       command:
         cmd.command
         |> Jason.decode!()
-        |> rf_command(user_input)
+        |> execute_pipeline(user_input)
     }
   end
 
@@ -136,7 +136,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
   defp decode_value(command, raw_value) do
     command
     |> Jason.decode!()
-    |> rf_command(raw_value)
+    |> execute_pipeline(raw_value)
   end
 
   def appliance_topic(mac_address), do: "appliance:#{String.downcase(mac_address)}"
@@ -207,7 +207,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
     )
   end
 
-  def device_command_payload(appliance, command_name, command_type, user_input \\ nil) do #TODO: get rid of this and replace it in device worker
+  def handshake_payload(appliance, command_name, command_type, user_input \\ nil) do
     case Argus.Homes.get_appliance_command_by_name_and_type(appliance, command_name, command_type) do
       nil ->
         %{
@@ -220,7 +220,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
         rf_command =
           cmd.command
           |> Jason.decode!()
-          |> rf_command(user_input)
+          |> execute_pipeline(user_input)
         %{
           mac_address: appliance.mac_address,
           uuid: cmd.uuid,
@@ -229,8 +229,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
     end
   end
 
-  #TODO: rename this to also describe when the command column is interpreting a read repsonse
-  defp rf_command(pipeline_steps, initial_value) when is_list(pipeline_steps) do #TODO: only allow for commands with one user input currently
+  defp execute_pipeline(pipeline_steps, initial_value) when is_list(pipeline_steps) do
     Enum.reduce(pipeline_steps, initial_value, fn
       [step | args], acc ->
         apply_pipeline_step(step, [acc] ++ args)

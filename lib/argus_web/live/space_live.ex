@@ -25,7 +25,7 @@ defmodule ArgusWeb.SpaceLive do
 
         Enum.each(Homes.list_commands_of_type_in_appliance(appliance, "read"), fn command ->
           CommandPipeline.read_payload(appliance, command.name) |> CommandPipeline.send_command_to_device()
-        end) #TODO: fix all of this liveview logic
+        end)
       end)
     end
 
