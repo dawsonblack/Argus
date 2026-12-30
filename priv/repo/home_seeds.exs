@@ -27,7 +27,7 @@ kitchen = Homes.get_space_by_slug(home, "kitchen")
 living_room = Homes.get_space_by_slug(home, "living-room")
 dining_room = Homes.get_space_by_slug(home, "dining-room")
 
-#CHANGEME
+#CHANGEME depending on whether you are using the mac or windows
 Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "E0:E2:E6:6D:A8:CA", protocol: "bluetooth", type: :switch_slider}) #windows
 #Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "BA38DF23-BA87-3204-BF7C-F63DCFDBBB1F", protocol: "bluetooth", type: :switch_slider}) #mac
 
