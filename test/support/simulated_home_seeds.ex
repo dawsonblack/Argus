@@ -1,19 +1,5 @@
-# Run against a disposable database named argus_benchmark, never argus_dev.
-# Set the Repo's database in config/dev.exs (or via an environment override),
-# create/migrate it, then run:
-#
-#   mix run --no-start priv/repo/simulated_home_seeds.exs
-#
-# Disable BluetoothSupervisor and ZigbeeWorker before starting the web server
-# against this database. These addresses and advanced command encodings are
-# simulated; they are not hardware drivers.
-#
-# Exactly 100 appliances: repeated names across rooms, closely related names
-# within rooms, unrelated capabilities, read-only sensors, whole-home devices,
-# and a mix of static, numeric, and enumerated commands.
 defmodule Argus.LimitCaseSimulatedHomeSeeds do
   alias Argus.Homes
-  alias Argus.Repo
 
   @rooms [
     {"Master Bedroom",
@@ -175,63 +161,43 @@ defmodule Argus.LimitCaseSimulatedHomeSeeds do
     {"Main Water Valve", :binary_position}
   ]
 
-  def run do
-    # Do not accidentally truncate the user's normal home or chat history.
-    unless Repo.config()[:database] == "argus_benchmark" do
-      raise "Refusing to seed: configure a separate argus_benchmark database first."
-    end
-
-    if Process.whereis(Argus.DeviceCommunication.BluetoothSupervisor) ||
-         Process.whereis(Argus.DeviceCommunication.ZigbeeWorker) do
-      raise "Stop the device workers before seeding simulated appliances."
-    end
-
-    {:ok, _} = Application.ensure_all_started(:ecto_sql)
-    {:ok, _} = Application.ensure_all_started(:postgrex)
-
-    unless Process.whereis(Repo) do
-      {:ok, _} = Repo.start_link()
-    end
-
-    %{rows: [["argus_benchmark"]]} = Repo.query!("SELECT current_database()")
-
+  def seed! do
     entries =
       Enum.flat_map(@rooms, fn {room, devices} ->
-        Enum.map(devices, fn {name, profile} -> {room, name, profile} end)
-      end) ++ Enum.map(@whole_home, fn {name, profile} -> {nil, name, profile} end)
+        Enum.map(devices, fn {name, profile} ->
+          {room, name, profile}
+        end)
+      end) ++
+        Enum.map(@whole_home, fn {name, profile} ->
+          {nil, name, profile}
+        end)
 
     100 = length(entries)
 
-    {:ok, _} =
-      Repo.transaction(fn ->
-        Repo.query!(
-          "TRUNCATE TABLE homes, spaces, appliances, appliance_commands RESTART IDENTITY CASCADE"
-        )
+    {:ok, home} =
+      Homes.create_home(%{name: "House", address: "Simulated house"})
 
-        {:ok, home} = Homes.create_home(%{name: "House", address: "Simulated house"})
-
-        spaces =
-          Map.new(@rooms, fn {name, _devices} ->
-            {:ok, space} = Homes.create_space(home, %{name: name})
-            {name, space}
-          end)
-
-        for {{room, name, profile}, index} <- Enum.with_index(entries, 1) do
-          parent = if is_nil(room), do: home, else: Map.fetch!(spaces, room)
-
-          {:ok, appliance} =
-            Homes.create_appliance(parent, %{
-              name: name,
-              mac_address: "simulated-#{index}",
-              protocol: protocol(profile),
-              type: appliance_type(profile)
-            })
-
-          add_commands(appliance, profile)
-        end
+    spaces =
+      Map.new(@rooms, fn {name, _devices} ->
+        {:ok, space} = Homes.create_space(home, %{name: name})
+        {name, space}
       end)
 
-    IO.puts("Seeded #{length(entries)} simulated appliances across #{length(@rooms)} rooms.")
+    for {{room, name, profile}, index} <- Enum.with_index(entries, 1) do
+      parent = if is_nil(room), do: home, else: Map.fetch!(spaces, room)
+
+      {:ok, appliance} =
+        Homes.create_appliance(parent, %{
+          name: name,
+          mac_address: "simulated-#{index}",
+          protocol: protocol(profile),
+          type: appliance_type(profile)
+        })
+
+      add_commands(appliance, profile)
+    end
+
+    home
   end
 
   defp protocol(profile) when profile in [:noise_maker, :bedjet], do: "bluetooth"
@@ -497,5 +463,3 @@ defmodule Argus.LimitCaseSimulatedHomeSeeds do
     )
   end
 end
-
-Argus.LimitCaseSimulatedHomeSeeds.run()

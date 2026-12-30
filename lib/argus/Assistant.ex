@@ -132,11 +132,7 @@ defmodule Argus.Assistant do
   end
 
   defp add_system_context(messages) do
-    test = system_context()
-    IO.puts("\n\n\n\n\n\n")
-    IO.puts(test)
-    IO.puts("\n\n\n\n\n\n")
-    [%{"role" => "system", "content" => test} | messages]
+    [%{"role" => "system", "content" => system_context()} | messages]
   end
 
   defp system_context do
