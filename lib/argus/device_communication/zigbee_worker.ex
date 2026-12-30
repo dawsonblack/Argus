@@ -100,6 +100,10 @@ defmodule Argus.DeviceCommunication.ZigbeeWorker do
   end
 
   def handle_daemon_info(%{"connection" => connection}, state) do
+    if connection != state.connection do
+      Logger.debug("Zigbee daemon: coordinator connection: #{connection}")
+    end
+
     Argus.Homes.list_appliances()
     |> Enum.filter(&(&1.protocol == "zigbee"))
     |> Enum.each(fn appliance ->

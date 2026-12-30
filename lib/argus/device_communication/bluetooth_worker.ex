@@ -103,6 +103,10 @@ defmodule Argus.DeviceCommunication.BluetoothWorker do
   end
 
   def handle_daemon_info(%{"connection" => connection}, %{appliance: appliance} = state) do
+    if connection != state.connection do
+      Logger.debug("Bluetooth daemon: device #{appliance.mac_address} connection: #{connection}")
+    end
+
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
       self(),

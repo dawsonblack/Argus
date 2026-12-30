@@ -194,6 +194,8 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
 
   # Workers can reject a request before it reaches the Python daemon.
   def publish_command_error(command, message) do
+    Logger.warning("Command pipeline: device #{command.mac_address} rejected command: #{message}")
+
     publish_command_result(%{
       "mac_address" => command.mac_address,
       "request_id" => Map.get(command, :request_id),
