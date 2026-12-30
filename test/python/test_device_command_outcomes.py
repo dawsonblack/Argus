@@ -108,6 +108,21 @@ class MathOutcomeTests(unittest.TestCase):
         self.assertEqual(outcome["status"], "timed_out")
         self.assertFalse(outcome["ok"])
 
+    def test_worker_infrastructure_failures_are_logged_without_changing_outcome(self):
+        error_cases = [
+            (OSError("Missing executable"), "Could not start mathematical worker"),
+            (evaluate_latex.subprocess.CalledProcessError(1, "python"),
+             "Mathematical worker exited with status 1"),
+            (ValueError("Invalid JSON"), "Invalid mathematical worker JSON response"),
+        ]
+        for error, expected_message in error_cases:
+            with self.subTest(error=error):
+                with patch.object(evaluate_latex.subprocess, "run", side_effect=error):
+                    with self.assertLogs("Math engine", level="ERROR") as captured:
+                        outcome = evaluate_latex.run_with_timeout("1+1")
+                self.assertEqual(outcome, {"ok": False, "error": "Mathematical evaluation failed."})
+                self.assertIn(expected_message, captured.output[0])
+
 
 if __name__ == "__main__":
     unittest.main()

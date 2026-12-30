@@ -176,7 +176,12 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
         {:state_update, %{"request_id" => ^request_id}} = msg when read? -> msg
         {:command_result, %{"request_id" => ^request_id}} = msg -> msg
       after
-        timeout -> :timeout
+        timeout ->
+          Logger.warning(
+            "Command pipeline: device #{payload.mac_address} request #{request_id} timed out after #{timeout} ms"
+          )
+
+          :timeout
       end
     after
       Phoenix.PubSub.unsubscribe(Argus.PubSub, topic)
@@ -185,6 +190,14 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
 
   def publish_command_result(%{"mac_address" => mac, "request_id" => id} = result)
       when is_binary(mac) and is_integer(id) do
+    status = result["status"]
+
+    if status in ["failed", "timed_out"] do
+      Logger.warning(
+        "Command pipeline: device #{mac} request #{id} #{status}: #{inspect(result["error"])}"
+      )
+    end
+
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub, self(), synchronous_appliance_topic(mac), {:command_result, result}
     )
@@ -194,11 +207,15 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
 
   # Workers can reject a request before it reaches the Python daemon.
   def publish_command_error(command, message) do
-    Logger.warning("Command pipeline: device #{command.mac_address} rejected command: #{message}")
+    request_id = Map.get(command, :request_id)
+
+    unless is_integer(request_id) do
+      Logger.warning("Command pipeline: device #{command.mac_address} rejected command: #{message}")
+    end
 
     publish_command_result(%{
       "mac_address" => command.mac_address,
-      "request_id" => Map.get(command, :request_id),
+      "request_id" => request_id,
       "status" => "failed",
       "error" => message
     })
