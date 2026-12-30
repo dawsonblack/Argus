@@ -34,7 +34,6 @@ defmodule ArgusWeb.Router do
     get "/homes/:home_slug/spaces/:space_slug/appliances", HomeController, :show_appliances
     get "/homes/:home_slug/spaces/:space_slug/appliances/:appliance_slug", HomeController, :show_appliance
     get "/homes/:home_slug/spaces/:space_slug/appliances/:appliance_slug/commands", HomeController, :show_appliance_commands
-    get "/homes/:home_slug/spaces/:space_slug/appliances/:appliance_slug/commands/:command_name", HomeController, :show_appliance_command
   end
 
   scope "/api/:home_slug/:space_slug/:appliance_slug", ArgusWeb.Api do
