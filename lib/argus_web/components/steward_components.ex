@@ -78,16 +78,23 @@ defmodule ArgusWeb.StewardComponents do
   end
 
   def space_icon(name) do
-    name = String.downcase(name || "")
+    name = (name || "") |> String.downcase() |> String.replace(~r/[-_]+/, " ")
+
     cond do
-      String.contains?(name, ["bed", "guest"]) -> "bed"
-      String.contains?(name, ["kitchen", "dining"]) -> "kitchen"
+      String.contains?(name, ["wine cellar", "wine room", "bar", "speakeasy"]) -> "wine-cellar"
+      Regex.match?(~r/\b(?:theater|theatre|media|movies?|tv)\b/, name) -> "theater"
+      String.contains?(name, ["library", "reading", "study"]) -> "library"
+      Regex.match?(~r/\b(?:foyer|entry(?:way)?|entrance|mud ?room)\b/, name) -> "foyer"
+      String.contains?(name, "laundry") -> "laundry"
+      String.contains?(name, "dining") -> "dining"
+      String.contains?(name, "kitchen") -> "kitchen"
       String.contains?(name, ["living", "family", "lounge"]) -> "sofa"
-      String.contains?(name, ["bath", "laundry"]) -> "water"
-      String.contains?(name, ["office", "study"]) -> "desk"
+      String.contains?(name, "bath") -> "water"
+      String.contains?(name, "office") -> "desk"
       String.contains?(name, ["gym", "fitness"]) -> "gym"
       String.contains?(name, ["garden", "yard", "patio", "deck"]) -> "leaf"
-      String.contains?(name, ["garage"]) -> "garage"
+      String.contains?(name, "garage") -> "garage"
+      String.contains?(name, ["bed", "guest"]) -> "bed"
       true -> "space"
     end
   end
