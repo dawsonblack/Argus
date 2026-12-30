@@ -7,30 +7,6 @@ import topbar from "../vendor/topbar"
 
 let Hooks = {}
 
-Hooks.VolumeSlider = {
-  mounted() {
-    let lastSent = 0
-    let pending = null
-
-    this.el.addEventListener("input", e => {
-      const value = e.target.value
-      const now = Date.now()
-
-      const send = () => {
-        this.pushEventTo(this.el, "set_volume", { value })
-        lastSent = Date.now()
-      }
-
-      if (now - lastSent > 100) {
-        send()
-      } else {
-        if (pending) clearTimeout(pending)
-        pending = setTimeout(send, 100 - (now - lastSent))
-      }
-    })
-  }
-}
-
 Hooks.ScrollBottom = {
   mounted() { this.scroll() },
   beforeUpdate() {

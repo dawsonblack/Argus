@@ -33,20 +33,9 @@ defmodule Argus.Homes do
     |> Repo.all()
   end
 
-  def list_reads_for_uuid(%Appliance{id: appliance_id}, uuid) do
-    ApplianceCommands
-    |> where([c], c.appliance_id == ^appliance_id and c.uuid == ^uuid and c.command_type == "read")
-    |> Repo.all()
-  end
-
   def list_appliances_in_home(%Home{id: home_id}) do
     appliances_in_home(home_id)
     |> Repo.all()
-  end
-
-  def get_appliance_in_home(%Home{id: home_id}, appliance_id) do
-    appliances_in_home(home_id)
-    |> Repo.get(appliance_id)
   end
 
   defp appliances_in_home(home_id) do
