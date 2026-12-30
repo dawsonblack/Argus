@@ -33,13 +33,6 @@ defmodule ArgusWeb.ApplianceControls do
 
   def update(assigns, socket), do: {:ok, assign(socket, assigns)}
 
-  def handle_event("toggle_power", _params, socket) do
-    current = effective_value(socket, "power")
-    next = if current == "on", do: "off", else: "on"
-
-    handle_event("set_power", %{"power" => next}, socket)
-  end
-
   def handle_event("set_power", %{"power" => next}, socket) when next in ["on", "off"] do
     if has_command?(socket.assigns.appliance.appliance_commands, next) do
       CommandPipeline.write_payload(socket.assigns.appliance, next, "write")

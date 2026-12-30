@@ -1,5 +1,6 @@
 defmodule ArgusWeb.SpaceLive do
   use ArgusWeb, :live_view
+  require Logger
   import ArgusWeb.StewardComponents
   alias Argus.Homes
   alias Argus.DeviceCommunication.CommandPipeline
@@ -20,12 +21,11 @@ defmodule ArgusWeb.SpaceLive do
 
     if connected?(socket) do
       Enum.each(space.appliances, fn appliance ->
-        IO.puts("Subscribing to appliance:#{appliance.mac_address}")
         Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(appliance.mac_address))
 
         Enum.each(Homes.list_commands_of_type_in_appliance(appliance, "read"), fn command ->
           CommandPipeline.read_payload(appliance, command.name) |> CommandPipeline.send_command_to_device()
-        end) #TODO: fix all of this liveview logic
+        end)
       end)
     end
 
@@ -77,8 +77,14 @@ defmodule ArgusWeb.SpaceLive do
     {:noreply, socket}
   end
 
+  def handle_info({:send_command, _payload}, socket), do: {:noreply, socket}
+
+  def handle_info({:connection, _connection}, socket), do: {:noreply, socket}
+
+  def handle_info({:error, _message}, socket), do: {:noreply, socket}
+
   def handle_info(msg, socket) do
-    IO.inspect(msg, label: "Unhandled pubsub msg in SpaceLive")
+    Logger.warning("SpaceLive: unexpected message: #{inspect(msg)}")
     {:noreply, socket}
   end
 

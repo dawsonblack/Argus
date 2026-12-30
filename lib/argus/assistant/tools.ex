@@ -147,7 +147,6 @@ defmodule Argus.Assistant.Tools do
       }) do
     arguments
     |> ControlAppliance.control_appliance("house")
-    |> IO.inspect(label: "CONTROL APPLIANCE RESULT")
   end
 
   def execute_tool_call(%{

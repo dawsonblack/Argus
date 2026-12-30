@@ -21,10 +21,9 @@ defmodule Argus.Assistant.LLM do
       }
     }
 
-    # TODO: remove once timeout behavior is understood.
     opts = [
-      timeout: 30_000,
-      recv_timeout: 180_000
+      timeout: 30_000, #max time to connect to ollama
+      recv_timeout: 180_000 #max time to wait for a response from ollama
     ]
 
     case HTTPoison.post(
@@ -45,8 +44,6 @@ defmodule Argus.Assistant.LLM do
   end
 
   defp handle_ollama_response({:ok, decoded}) do
-    IO.inspect(decoded, label: "OLLAMA RESPONSE", pretty: true)
-
     message = decoded["message"]
 
     tool_calls =

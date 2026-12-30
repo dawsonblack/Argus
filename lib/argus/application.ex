@@ -1,6 +1,4 @@
 defmodule Argus.Application do
-  # See https://hexdocs.pm/elixir/Application.html
-  # for more information on OTP Applications
   @moduledoc false
 
   use Application
@@ -14,17 +12,12 @@ defmodule Argus.Application do
       {Phoenix.PubSub, name: Argus.PubSub},
       # Start the Finch HTTP client for sending emails
       {Finch, name: Argus.Finch},
-      # Start a worker by calling: Argus.Worker.start_link(arg)
-      # {Argus.Worker, arg},
-      # Start to serve requests, typically the last entry
       ArgusWeb.Endpoint,
 
       {Registry, keys: :unique, name: Argus.DeviceRegistry},
       Argus.Assistant
-    ] ++ device_workers() #CHANGEME remove this when you don't want devices to be conected to automatically on startup. Will fail if database does not have real device data
+    ] ++ device_workers()
 
-    # See https://hexdocs.pm/elixir/Supervisor.html
-    # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Argus.Supervisor]
     Supervisor.start_link(children, opts)
   end

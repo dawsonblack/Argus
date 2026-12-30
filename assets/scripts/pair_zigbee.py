@@ -103,7 +103,10 @@ if __name__ == "__main__":
     if not 1 <= args.seconds <= 254:
         parser.error("--seconds must be between 1 and 254")
 
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="[%(levelname)s] %(name)s: %(message)s",
+    )
 
     try:
         asyncio.run(pairDevices(args.seconds, args.port))

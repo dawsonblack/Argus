@@ -12,7 +12,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
       command:
         cmd.command
         |> Jason.decode!()
-        |> rf_command(user_input)
+        |> execute_pipeline(user_input)
     }
   end
 
@@ -26,7 +26,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
       command:
         cmd.command
         |> Jason.decode!()
-        |> rf_command(user_input)
+        |> execute_pipeline(user_input)
     }
   end
 
@@ -38,7 +38,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
       command:
         cmd.command
         |> Jason.decode!()
-        |> rf_command(user_input)
+        |> execute_pipeline(user_input)
     }
   end
 
@@ -136,7 +136,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
   defp decode_value(command, raw_value) do
     command
     |> Jason.decode!()
-    |> rf_command(raw_value)
+    |> execute_pipeline(raw_value)
   end
 
   def appliance_topic(mac_address), do: "appliance:#{String.downcase(mac_address)}"
@@ -144,7 +144,6 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
 
   def send_command_to_device(payload) do
     topic = appliance_topic(payload.mac_address)
-    #:ok = Phoenix.PubSub.subscribe(Argus.PubSub, topic)
 
     :ok = Phoenix.PubSub.broadcast_from(
       Argus.PubSub,
@@ -177,7 +176,12 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
         {:state_update, %{"request_id" => ^request_id}} = msg when read? -> msg
         {:command_result, %{"request_id" => ^request_id}} = msg -> msg
       after
-        timeout -> :timeout
+        timeout ->
+          Logger.warning(
+            "Command pipeline: device #{payload.mac_address} request #{request_id} timed out after #{timeout} ms"
+          )
+
+          :timeout
       end
     after
       Phoenix.PubSub.unsubscribe(Argus.PubSub, topic)
@@ -186,6 +190,14 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
 
   def publish_command_result(%{"mac_address" => mac, "request_id" => id} = result)
       when is_binary(mac) and is_integer(id) do
+    status = result["status"]
+
+    if status in ["failed", "timed_out"] do
+      Logger.warning(
+        "Command pipeline: device #{mac} request #{id} #{status}: #{inspect(result["error"])}"
+      )
+    end
+
     Phoenix.PubSub.broadcast_from(
       Argus.PubSub, self(), synchronous_appliance_topic(mac), {:command_result, result}
     )
@@ -195,9 +207,15 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
 
   # Workers can reject a request before it reaches the Python daemon.
   def publish_command_error(command, message) do
+    request_id = Map.get(command, :request_id)
+
+    unless is_integer(request_id) do
+      Logger.warning("Command pipeline: device #{command.mac_address} rejected command: #{message}")
+    end
+
     publish_command_result(%{
       "mac_address" => command.mac_address,
-      "request_id" => Map.get(command, :request_id),
+      "request_id" => request_id,
       "status" => "failed",
       "error" => message
     })
@@ -207,7 +225,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
     )
   end
 
-  def device_command_payload(appliance, command_name, command_type, user_input \\ nil) do #TODO: get rid of this and replace it in device worker
+  def handshake_payload(appliance, command_name, command_type, user_input \\ nil) do
     case Argus.Homes.get_appliance_command_by_name_and_type(appliance, command_name, command_type) do
       nil ->
         %{
@@ -220,7 +238,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
         rf_command =
           cmd.command
           |> Jason.decode!()
-          |> rf_command(user_input)
+          |> execute_pipeline(user_input)
         %{
           mac_address: appliance.mac_address,
           uuid: cmd.uuid,
@@ -229,8 +247,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
     end
   end
 
-  #TODO: rename this to also describe when the command column is interpreting a read repsonse
-  defp rf_command(pipeline_steps, initial_value) when is_list(pipeline_steps) do #TODO: only allow for commands with one user input currently
+  defp execute_pipeline(pipeline_steps, initial_value) when is_list(pipeline_steps) do
     Enum.reduce(pipeline_steps, initial_value, fn
       [step | args], acc ->
         apply_pipeline_step(step, [acc] ++ args)

@@ -167,42 +167,4 @@ defmodule ArgusWeb.Api.HomeController do
         end
     end
   end
-
-#TODO: this is commented out for now because commands can share names
-  # def show_appliance_command(conn, %{"home_slug" => home_slug, "space_slug" => space_slug,
-  #                                                   "appliance_slug" => appliance_slug, "command_name" => command_name}) do
-
-  #   case Homes.get_home_by_slug(home_slug) do
-  #     nil ->
-  #       not_found("Home", conn)
-
-  #     home ->
-  #       case Homes.get_space_by_slug(home, space_slug) do
-  #         nil ->
-  #           not_found("Space", conn)
-
-  #         space ->
-  #           case Homes.get_appliance_by_slug(space, appliance_slug) do
-  #             nil ->
-  #               not_found("Appliance", conn)
-
-  #             app ->
-  #               case Homes.get_appliance_command_by_name(app, command_name) do
-  #                 nil ->
-  #                   not_found("Appliance command", conn)
-
-  #                 command ->
-  #                   json(conn, %{
-  #                     id: command.id,
-  #                     name: command.name,
-  #                     protocol: command.protocol,
-  #                     appliance_id: command.appliance_id,
-  #                     uuid: command.uuid,
-  #                     command: command.command
-  #                   })
-  #               end
-  #           end
-  #       end
-  #   end
-  # end
 end

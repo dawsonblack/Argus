@@ -164,8 +164,6 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
 
   defp normalize_value(value), do: value
 
-  # Value validation
-
   defp validate_value(command, value) do
     with {:ok, pipeline} <- decode_command_pipeline(command),
          {:ok, value} <- validate_value_presence(pipeline, value),
@@ -301,6 +299,4 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
 
   defp format_error({:command_value_rejected, reason}),
     do: "The selected command rejected the supplied value: #{reason}"
-
-  defp format_error(reason), do: inspect(reason)
 end

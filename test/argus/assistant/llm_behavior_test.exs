@@ -123,7 +123,7 @@ defmodule Argus.Assistant.LLMBehaviorTest do
     check(ctx, "Turn off all the kitchen lights, including the pantry lights.", expected)
   end
 
-  @tag :skip #TODO: experiment with having a distinct tool for resolving ambiguity, a clarify tool or something
+  @tag :skip
   repeated_test "ambiguous target asks instead of guessing", ctx do
     {_calls, reply} = prompt("Open the garage door.")
 

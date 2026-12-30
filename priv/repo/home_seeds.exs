@@ -1,14 +1,6 @@
 # Script for populating the database. You can run it as:
-#
-#     mix run priv/repo/home_seeds.exs
-#
-# Inside the script, you can read and write to any of your
-# repositories directly:
-#
-#     Argus.Repo.insert!(%Argus.SomeSchema{})
-#
-# We recommend using the bang functions (`insert!`, `update!`
-# and so on) as they will fail if something goes wrong.
+# mix run priv/repo/home_seeds.exs
+
 alias Argus.Homes
 alias Argus.Repo
 
@@ -27,7 +19,7 @@ kitchen = Homes.get_space_by_slug(home, "kitchen")
 living_room = Homes.get_space_by_slug(home, "living-room")
 dining_room = Homes.get_space_by_slug(home, "dining-room")
 
-#CHANGEME
+#CHANGEME depending on whether you are using the mac or windows
 Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "E0:E2:E6:6D:A8:CA", protocol: "bluetooth", type: :switch_slider}) #windows
 #Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "BA38DF23-BA87-3204-BF7C-F63DCFDBBB1F", protocol: "bluetooth", type: :switch_slider}) #mac
 
@@ -160,17 +152,6 @@ for light <- [chandelier_light, dining_room_light] do
       })
 end
 
-
-#80C37F00-CC16-11E4-8830-0800200C9A66
-# for iex:
-
-# alias Argus.Homes
-# home = Homes.get_home_by_slug("house")
-# bedroom = Homes.get_space_by_slug(home, "bedroom")
-# appliance = Homes.get_appliance_by_slug(bedroom, "noise-maker")
-# Argus.DeviceCommunication.CommandPipeline.send_command(appliance, "on")
-
-
 # If you need to reset the database THIS RESETS EVERYTHING ALL MESSAGES AND APPLIANCES AND HOMES:
 
 # mix ecto.drop
@@ -181,5 +162,3 @@ end
 # MIX_ENV=test mix ecto.migrate
 
 # to log into database do: psql -U postgres -d argus_dev
-
-# If you remake the database you need to comment out device supervisor in application.ex, otherwise seeds will crash but this comment might can be deleted because I don't think that's a problem anymore
