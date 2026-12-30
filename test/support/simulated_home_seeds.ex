@@ -320,9 +320,6 @@ defmodule Argus.LimitCaseSimulatedHomeSeeds do
 
   # Window coverings and the theater screen use 0 = open/raised, 100 = closed/lowered.
   defp add_commands(appliance, profile) when profile in [:blinds, :screen] do
-    {up, down} = if profile == :screen, do: {"raise", "lower"}, else: {"open", "close"}
-    write(appliance, up, 0x0102, [["static", 0x00]])
-    write(appliance, down, 0x0102, [["static", 0x01]])
     write(appliance, "stop", 0x0102, [["static", 0x02]])
     numeric(appliance, "position", 0x0102, 0x0008, 0x05, 0, 100)
   end

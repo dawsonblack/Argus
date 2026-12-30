@@ -14,7 +14,6 @@ defmodule Argus.Assistant.ApplianceContext do
         |> Enum.sort_by(& &1.id)
         |> Enum.map(fn appliance ->
           %{
-            id: appliance.id,
             name: appliance.name,
             space: appliance.space && appliance.space.name,
             read: command_names(appliance, "read"),

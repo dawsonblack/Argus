@@ -149,8 +149,8 @@ defmodule Argus.Assistant do
 
     The following is the appliance directory for this home. It contains identities and supported command names, not current states:
     #{ApplianceContext.directory("house")}
-    Each entry has an appliance ID, name, space (null means a whole-home appliance), and exact read and write command names.
-    Select the appliance ID and command from this directory, respecting the requested room. If the target is ambiguous, ask for clarification rather than guessing.
+    Each entry has an appliance name, space (null means a whole-home appliance), and exact read and write command names.
+    Select the exact appliance name, space and command from this directory, respecting the requested room. If the target is ambiguous, ask for clarification rather than guessing.
     Use read_appliance to determine current appliance state. For relative adjustments, read the current value before deciding on an absolute target and calling control_appliance.
     Slider values are numeric percentages from 0 to 100, subject to command-specific limits. Use null for write commands that do not take a value.
     Use the appliance identity and space returned by the tool. A dispatched write is not confirmation of the resulting device state.

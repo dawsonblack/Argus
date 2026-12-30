@@ -16,13 +16,17 @@ defmodule Argus.Assistant.Tools do
       "function" => %{
         "name" => "control_appliance",
         "description" =>
-          "Execute a write command on an appliance using its exact ID and command name from the appliance directory. For relative adjustments, read the current value first and supply an absolute target.",
+          "Execute a write command on an appliance using its exact appliance name, space and command name from the appliance directory. For relative adjustments, read the current value first and supply an absolute target.",
         "parameters" => %{
           "type" => "object",
           "properties" => %{
-            "appliance_id" => %{
-              "type" => "integer",
-              "description" => "The appliance ID from the directory."
+            "appliance_name" => %{
+              "type" => "string",
+              "description" => "The exact appliance name from the directory."
+            },
+            "space" => %{
+              "type" => ["string", "null"],
+              "description" => "The exact space name from the directory, or null for a whole-home appliance."
             },
             "command" => %{
               "type" => "string",
@@ -33,7 +37,7 @@ defmodule Argus.Assistant.Tools do
               "description" => "The absolute target value, or null for a command that takes no value."
             }
           },
-          "required" => ["appliance_id", "command", "value"]
+          "required" => ["appliance_name", "space", "command", "value"]
         }
       }
     }
@@ -45,20 +49,24 @@ defmodule Argus.Assistant.Tools do
       "function" => %{
         "name" => "read_appliance",
         "description" =>
-          "Retrieve an appliance's current state using its exact ID and read command name from the appliance directory.",
+          "Retrieve an appliance's current state using its exact appliance name, space and read command name from the appliance directory.",
         "parameters" => %{
           "type" => "object",
           "properties" => %{
-            "appliance_id" => %{
-              "type" => "integer",
-              "description" => "The appliance ID from the directory."
+            "appliance_name" => %{
+              "type" => "string",
+              "description" => "The exact appliance name from the directory."
+            },
+            "space" => %{
+              "type" => ["string", "null"],
+              "description" => "The exact space name from the directory, or null for a whole-home appliance."
             },
             "command" => %{
               "type" => "string",
               "description" => "An exact read command name supported by the appliance."
             }
           },
-          "required" => ["appliance_id", "command"]
+          "required" => ["appliance_name", "space", "command"]
         }
       }
     }

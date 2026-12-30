@@ -32,11 +32,16 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
 
   def read_appliance(_arguments, _home_slug), do: error(:invalid_arguments)
 
-  defp resolve_command(%{"appliance_id" => id, "command" => name}, home_slug, type)
-       when is_integer(id) and id > 0 and id <= 9_223_372_036_854_775_807 and
+  defp resolve_command(
+         %{"appliance_name" => appliance_name, "space" => space, "command" => name},
+         home_slug,
+         type
+       )
+       when is_binary(appliance_name) and appliance_name != "" and
+              (is_nil(space) or (is_binary(space) and space != "")) and
               is_binary(name) and name != "" do
     with {:ok, home} <- get_home(home_slug),
-         {:ok, appliance} <- get_appliance(home, id),
+         {:ok, appliance} <- get_appliance(home, appliance_name, space),
          {:ok, command} <- get_command(appliance, name, type) do
       {:ok, appliance, command}
     end
@@ -51,9 +56,16 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
     end
   end
 
-  defp get_appliance(home, id) do
-    case Homes.get_appliance_in_home(home, id) do
-      nil -> {:error, {:appliance_not_found, id}}
+  defp get_appliance(home, name, space) do
+    parent =
+      if is_nil(space) do
+        home
+      else
+        Homes.get_space_by_slug(home, Slug.slugify(space))
+      end
+
+    case parent && Homes.get_appliance_by_slug(parent, Slug.slugify(name)) do
+      nil -> {:error, {:appliance_not_found, name, space}}
       appliance -> {:ok, Repo.preload(appliance, :space)}
     end
   end
@@ -70,7 +82,6 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
   defp result(appliance, command, value) do
     %{
       "ok" => true,
-      "appliance_id" => appliance.id,
       "appliance" => appliance.name,
       "space" => appliance.space && appliance.space.name,
       "command" => command.name,
@@ -101,7 +112,11 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
   defp normalize_value(value) when is_number(value), do: value
 
   defp normalize_value(value) when is_binary(value) do
-    value = String.trim(value)
+    value =
+      value
+      |> String.trim()
+      |> String.replace_suffix("%", "")
+      |> String.trim_trailing()
 
     case Integer.parse(value) do
       {integer, ""} ->
@@ -214,7 +229,7 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
   defp format_error(:invalid_arguments), do: "Tool arguments must be an object."
 
   defp format_error(:invalid_target),
-    do: "Provide a positive integer appliance_id and an exact command name."
+    do: "Provide the exact appliance_name, space (null for a whole-home appliance), and command name."
 
   defp format_error(:read_failed), do: "Could not interpret the appliance response."
   defp format_error(:read_timeout), do: "The appliance did not respond."
@@ -234,8 +249,8 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
   defp format_error({:home_not_found, slug}),
     do: "Home #{inspect(slug)} was not found."
 
-  defp format_error({:appliance_not_found, id}),
-    do: "Appliance #{inspect(id)} was not found in this home."
+  defp format_error({:appliance_not_found, name, space}),
+    do: "Appliance #{inspect(name)} in space #{inspect(space)} was not found in this home."
 
   defp format_error({:command_not_found, name, type}),
     do: "The selected appliance does not support the #{type} command #{inspect(name)}."
