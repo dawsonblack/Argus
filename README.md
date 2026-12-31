@@ -12,10 +12,10 @@ With the example chandelier configured, Argus can look up its `brightness` comma
 
 | View | Purpose |
 | --- | --- |
-| `/homes` | Create a home and browse its spaces. A space can be a room, part of an open floor plan, or an outdoor area. |
-| `/homes/:slug` | Open a home, navigate its spaces, and control appliances assigned directly to the home. |
-| `/homes/:home_slug/:space_slug` | Operate switches and adjust brightness or volume in five-point steps. |
-| `/chat` | Ask for a reading, request a change, or evaluate math. Inspect the tool arguments and results alongside the conversation. |
+| `/homes` | View, create, and enter homes. |
+| `/homes/:slug` | Manage a home, create spaces, and navigate between them. |
+| `/homes/:home_slug/:space_slug` | Manage a space, add appliances, and control connected devices while monitoring their reported state. |
+| `/chat` | Interact with the LLM-powered Argus assistant and explore conversation history, make requests, and view their results. |
 
 The [router](lib/argus_web/router.ex) also exposes read-only JSON routes under `/api/homes` for browsing homes, spaces, appliances, and commands.
 
