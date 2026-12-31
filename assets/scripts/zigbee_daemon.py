@@ -15,6 +15,24 @@ from zha.application.helpers import (
     ZHAData,
 )
 
+# CHANGEME: Serial port assigned to your Zigbee coordinator.
+# Windows: Check Device Manager under "Ports (COM & LPT)".
+# Linux: Run `ls /dev/serial/by-id/`.
+# macOS: Run `ls /dev/cu.*`.
+SERIAL_PORT = "COM3"
+
+# CHANGEME: Serial communication speed required by your coordinator firmware.
+# Common values are 115200 and 57600. Consult the manufacturer's documentation.
+BAUDRATE = 115200
+
+# CHANGEME: Communication protocol used by your Zigbee coordinator.
+# "ezsp"   - Silicon Labs EmberZNet
+# "znp"    - Texas Instruments Z-Stack
+# "deconz" - Dresden Elektronik (ConBee/RaspBee)
+# "zigate" - ZiGate
+# "xbee"   - Digi XBee
+RADIO_TYPE = "ezsp"
+
 last_states = {}
 
 
@@ -254,9 +272,9 @@ async def connectAndListen():
         config = ZHAData(
             config=ZHAConfiguration(
                 coordinator_configuration=CoordinatorConfiguration(
-                    path="COM3",
-                    baudrate=115200,
-                    radio_type="ezsp",
+                    path=SERIAL_PORT,
+                    baudrate=BAUDRATE,
+                    radio_type=RADIO_TYPE,
                     flow_control=None,
                 ),
                 quirks_configuration=QuirksConfiguration(
