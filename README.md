@@ -1,143 +1,144 @@
-<h1 style="border-bottom: none; margin-bottom: 0;">Argus Smart Home Platform</h1><br />
+# Argus
 
-This project is a Phoenix LiveView web application for managing smart home environments through a hierarchy of **Homes**, **Spaces**, and **Appliances**. The term “Space” was chosen over "Room" due to the possibility of ambiguous divisions, such as with living rooms, kitchens, and dining rooms. This nomenclature also allows for inclusivity of outdoor areas like yards, decks, etc.
+Argus is a local smart home platform built by [Dawson Black](https://github.com/dawsonblack). Control Bluetooth and Zigbee devices from a Phoenix LiveView dashboard or ask a local language model to operate them through the same Elixir command pipeline.
 
-Appliances can either belong to a space or directly to a home (like with AC). The system is built to be compatible with nearly any wireless device, even closed-source devices, allowing a high level of control and customizability.
+**Milestone · 0.2.0** · [Run locally](#run-locally) · [Architecture](#architecture) · [Testing](#testing) · [Rights](#copyright-and-permissions)
 
----
+> “Dim the living room chandelier to 50%.”
 
-<h2 style="border-bottom: none; margin-bottom: 0;">🌐 Website Structure</h2>
+With the example chandelier configured, Argus can look up its `brightness` command, translate 50% into Zigbee level 127, and send the request to the coordinator. The dashboard tracks what you **requested** separately from what the light **reported**. That distinction matters when a device is slow, offline, or changed at the wall.
 
-The site operates in a clear hierarchical path structure using slugs:
+## What you can do
 
-- `/homes` – Displays all homes.
-- `/homes/:home_slug` – Entry point to view a single home.
-- `/homes/:home_slug/:space_slug` – Displays a specific space within a home, showing all appliances.
-- Appliances render as LiveComponents dynamically based on their command capabilities, allowing for instant feedback when a device updates its state.
+| View | Purpose |
+| --- | --- |
+| `/homes` | Create a home and browse its spaces. A space can be a room, part of an open floor plan, or an outdoor area. |
+| `/homes/:slug` | Open a home, navigate its spaces, and control appliances assigned directly to the home. |
+| `/homes/:home_slug/:space_slug` | Operate switches and adjust brightness or volume in five-point steps. |
+| `/chat` | Ask for a reading, request a change, or evaluate math. Inspect the tool arguments and results alongside the conversation. |
 
-Navigation is done via LiveView, with seamless transitions between states and live rendering of device controls.
+The [router](lib/argus_web/router.ex) also exposes read-only JSON routes under `/api/homes` for browsing homes, spaces, appliances, and commands.
 
----
+**Current limits.** The dashboard supports multiple homes. Chat uses a shared conversation and targets the home with slug `house`. Each appliance tool call addresses one appliance. Model choices can vary, especially when several devices have similar names. Include the space in a request.
 
-<h2 style="border-bottom: none; margin-bottom: 0;">🗃️ Database & Domain Structure</h2>
+## Run locally
 
-### Core Tables:
+These instructions are for the owner and authorized developers. Start with a fresh development database and the radios disabled. This lets you explore the interface without Python, Ollama, or physical devices.
 
-#### 1. `homes`
+### 1. Configure Phoenix and PostgreSQL
 
-- `id`
-- `name`
-- `address`
-- `slug`
+Install Git, Elixir with Mix and a compatible Erlang/OTP release, and PostgreSQL. [Mix](mix.exs) declares Elixir `~> 1.14`. Run commands from the repository root.
 
-#### 2. `spaces`
+In [config/dev.exs](config/dev.exs), set the `Argus.Repo` credentials for a local role that can create `argus_dev`, or create that database in advance. Replace the machine-specific `http:` option **inside the existing endpoint configuration** with this line.
 
-- `id`
-- `name`
-- `slug`
-- `home_id` (FK)
+```elixir
+http: [ip: {127, 0, 0, 1}, port: 4000],
+```
 
-#### 3. `appliances`
+Add this separate setting at the top level of the same file.
 
-- `id`
-- `name`
-- `slug`
-- `mac_address`
-- `space_id` (FK)
-- `home_id` (FK)
+```elixir
+config :argus, :start_device_workers, false
+```
 
-#### 4. `appliance_commands`
+> [!WARNING]
+> Keep the development server on loopback. The browser and API routes have no sign-in requirement, and development origin checking is disabled. Anyone with access may be able to view household data or control connected devices.
 
-- `id`
-- `commnand_type` which can be either `read`, `write`, or `lifecycle`
-- `name` (e.g., `on`, `off`, `volume`)
-- `protocol` (e.g., `bluetooth`, `zigbee`)
-- `uuid`
-- `command` (a static binary or dynamic JSON pipeline)
-- `appliance_id` (FK)
+### 2. Start with an empty home
 
----
+```sh
+mix deps.get
+mix ecto.create
+mix ecto.migrate
+mix assets.setup
+mix assets.build
+mix phx.server
+```
 
-<h2 style="border-bottom: none; margin-bottom: 0;">⚙️ Dynamic Command Pipelines</h2>
+Open [the homes page](http://127.0.0.1:4000/homes). Create a home named **House** with a placeholder address, add a space named **Living Room**, then refresh. The space should still appear. With workers disabled, device requests have no radio connection and can time out.
 
-For complex device controls that require user input (like volume), static commands are not enough. Different devices may differ wildly from one another in how they communicate commands, and it is not feasible to hardcode every instance. To solve this, Argus stores commands as **pipelines** in JSON format:
+> [!CAUTION]
+> Skip `mix setup` on this revision. Its `ecto.setup` alias expects `priv/repo/seeds.exs`, which is absent. The two available scripts are destructive. [home_seeds.exs](priv/repo/home_seeds.exs) truncates homes, spaces, appliances, and commands. [message_seeds.exs](priv/repo/message_seeds.exs) clears chat history and associated tool calls.
 
-### Example:
+### 3. Enable optional services
+
+**Local chat.** Start Ollama and run `ollama pull qwen3:8b`. Argus calls `http://localhost:11434/api/chat` with an 8,192-token context window. Change the model, port, or context size in [config/config.exs](config/config.exs). For a first check, open [chat](http://127.0.0.1:4000/chat) and ask which appliances are available. An empty home has an empty directory.
+
+**Math and radio adapters.** Create a virtual environment with `python -m venv .venv`. Activate it in the shell that starts Phoenix, then run `python -m pip install -r requirements.txt`. The workers and math tool invoke `python` by name. The [math script](assets/scripts/evaluate_latex.py) uses SymPy and can run with device workers disabled.
+
+**Hardware.** Stop Phoenix before pairing. Configure the relevant device records and commands, remove the `:start_device_workers, false` override, then restart Phoenix. This switch starts both the Bluetooth supervisor and the Zigbee worker.
+
+- **Zigbee** uses an EZSP coordinator. Set the serial path in [zigbee_daemon.py](assets/scripts/zigbee_daemon.py). For example, run `python assets/scripts/pair_zigbee.py --port COM3 --seconds 120` and put the device in pairing mode. Substitute the same port in both places. Pairing updates `zigbee.db`. Configure the appliance and its endpoint, cluster, and commands separately in PostgreSQL.
+- **Bluetooth LE** uses Bleak. Configure the device identifier for the host platform, the characteristic UUIDs, and any required lifecycle handshake. The noise maker in the home seed script illustrates how separate read and write commands share a property name.
+
+Use [Argus.Homes](lib/argus/homes.ex) to create an appliance under a home or space and add its commands. Read the home seed script for examples before adapting individual definitions. Device addresses and command mappings are specific to the hardware.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["LiveView controls"] --> Pipeline["CommandPipeline"]
+    Chat["Chat LiveView"] <--> Assistant["Argus.Assistant"]
+    Assistant <--> Ollama["Local Ollama"]
+    Assistant --> Tools["Appliance tools"]
+    Tools --> Pipeline
+    Pipeline --> Bus["Phoenix PubSub"]
+    Bus <--> BLE["Bluetooth worker per appliance"]
+    Bus <--> ZB["Shared Zigbee worker"]
+    BLE <--> Bleak["Python · Bleak"]
+    ZB <--> ZHA["Python · ZHA and zigpy"]
+    Bus -->|State reports| UI
+    Bus -->|Request results| Tools
+```
+
+[Argus.Application](lib/argus/application.ex) supervises the Phoenix endpoint, Ecto repository, PubSub, assistant, and optional device processes. Each Bluetooth worker owns a Python process. Zigbee appliances share one worker and one Python process. Elixir ports carry newline-delimited JSON between the workers and their daemons.
+
+### How a chat request becomes a command
+
+1. [The assistant](lib/argus/Assistant.ex) combines recent conversation history with a [directory](lib/argus/assistant/appliance_context.ex) of appliance names, spaces, and separate read and write commands. Current values come from device reads.
+2. Ollama can request `read_appliance`, `control_appliance`, or `evaluate_math`. For “a little brighter,” the prompt directs the model to read the current level first, then choose an absolute percentage.
+3. [The appliance tools](lib/argus/assistant/tools/control_appliance.ex) resolve the target, check the command direction and value, and call [CommandPipeline](lib/argus/device_communication/command_pipeline.ex). Dashboard controls send asynchronously. Chat waits for a matching request ID, with a default five-second device timeout.
+4. Argus stores messages and ordered tool calls, including arguments and results, in PostgreSQL. Results go back to the model so it can respond or request another tool. The conversation loop allows up to ten rounds per user message.
+
+A write can be `dispatched`, `acknowledged`, `failed`, or `timed_out`. An acknowledgment alone cannot establish the physical state. After a timeout, check the device or read its state before retrying, especially for a toggle.
+
+### Inside the chandelier dimmer
+
+An appliance record specifies its protocol and UI type (`switch` or `switch_slider`). Its command records define `read`, `write`, or `lifecycle` operations. Each pipeline step receives the preceding result as its first argument.
+
+Here is the example Zigbee brightness write for endpoint 1, cluster 8, expressed as the JSON stored in PostgreSQL.
 
 ```json
 [
-  ["max", 1],
+  ["max", 0],
   ["min", 100],
-  ["add", 1],
-  ["hex"],
-  ["prepend", 1],
-  ["bytearr"]
+  ["mul", 254],
+  ["add", 50],
+  ["div", 100],
+  ["list", 0],
+  ["prepend", [4]]
 ]
 ```
 
-Where the first element represents the function that is called, with the user input (or the result of the last pipe) as the first parameter, and the second element onwards are additional parameters. This then compiles with user input and transforms input into a sendable command signal.
+For input `50`, the first two steps clamp the percentage. Integer division gives `(50 × 254 + 50) div 100 = 127`. The final two steps produce `[4, [127, 0]]`. The daemon calls command 4 with level 127 and transition time 0. The corresponding read pipeline converts attribute 0 back to a percentage for the UI.
 
-### Interpreter:
+## Testing
 
-Defined in `Argus.CommandPipeline`, the system maps function names to actual Elixir logic:
+Set the test database credentials in [config/test.exs](config/test.exs). The Mix test alias creates and migrates a separate test database. Physical device workers are disabled in tests.
 
-```elixir
-%{
-  "min" => fn [a, b] -> min(a, b) end,
-  "max" => fn [a, b] -> max(a, b) end,
-  "add" => fn [a, b] -> a + b end,
-  "hex" => fn [a] -> Integer.to_string(a, 16) end,
-  "bytearr" => fn [list] -> :erlang.list_to_binary(list) end,
-   ...
-}
-```
+| Command | Coverage |
+| --- | --- |
+| `mix test --exclude llm` | Run ExUnit without live model calls. Start here for changes to the UI, domain, tools, or command pipeline. |
+| `python -m unittest discover -s test/python -v` | Check Python protocol responses and math behavior with mocked device I/O. Requires the Python dependencies. |
+| `mix test --only llm` | Exercise the configured Ollama model against a simulated 100-device home. Repeated cases run ten attempts each. |
+| `mix test` | Run the full ExUnit suite, including model tests. Python tests run separately. |
 
-This design allows for easy changes to the function bank, and ease of extensibility into eventually automating the process of pipeline creation for a device command.
+The [model behavior suite](test/argus/assistant/llm_behavior_test.exs) currently skips the ambiguous-target case. Simulated devices test tool selection and payloads. Verify pairing and physical state changes on the actual hardware.
 
----
+## Copyright and permissions
 
-<h2 style="border-bottom: none; margin-bottom: 0;">🔌 Device Communication System</h2>
+Copyright © 2025–2026 Dawson Black. All rights reserved.
 
-- Devices are controlled using a long-running Python subprocess (called `DeviceDaemon`) started and connected by a `DeviceWorker` GenServer.
-- A GenServer and Python subprocess for each appliance is opened on startup to maintain a persistent connection with the device
-- On initialization, each daemon receives the MAC address of the device it is assigned to, along with any handshakes or other protocols required to connect
-- The daemon listens for any messages sent from the GenServer to forward to the device. Responses from the device are processed by the daemon and sent back to the GenServer to be handled
+Argus is a project by Dawson Black. No license is granted to copy, modify, distribute, sublicense, or commercially exploit the original portions of Argus owned by Dawson Black. **Commercial use requires prior written permission from Dawson Black.** This includes selling copies, bundling Argus into a paid product, or offering it as a paid hosted service.
 
----
-
-<h2 style="border-bottom: none; margin-bottom: 0;">🔁 PubSub State Sync</h2>
-
-- Once the GenServer receives a response from the device daemon, it broadcasts that response to the rest of the Elixir project using PubSub. Each device has its own broadcast station
-- LiveComponents on the web app subscribe to relevant stations and rerender in real time when devices change state, even if triggered externally (e.g., manually pressing the button on the appliance)
-- When a control is interacted with on the LiveView, a command message is sent through PubSub and back to the GenServer with the appropriate data
-<br /><br /><br />
-
-![](device_comm_diagram.png)
-
----
-
-<h2 style="border-bottom: none; margin-bottom: 0;">🧩 LiveViews And Components</h2>
-
-### `ArgusWeb.HomeLive`
-
-Renders a given home and loops over all spaces, and any appliances that belong directly to the home, rendering a LiveComponent for each appliance
-
-### `ArgusWeb.SpaceLive`
-
-Renders a given space and loops over all appliances within it, rendering a LiveComponent for each appliance
-
-### `ArgusWeb.ApplianceLive`
-
-Renders controls and other interfaces based on available commands. Detects if `on`, `off`, or `volume` commands exist and renders the appropriate control.
-
----
-
-<h2 style="border-bottom: none; margin-bottom: 0;">📌 Highlights</h2>
-
-- Fully dynamic signal generation via JSON pipelines
-- LiveView components rendered conditionally based on device capabilities
-- Persistent GenServer + Python port architecture for device communication
-- Real-time UI state sync using Phoenix PubSub
-- Expandable control structure for future appliance types
-<br /><br />
----
+This notice preserves rights granted under applicable law, GitHub’s [Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service), and any existing licenses. Third-party components remain subject to their respective licenses. Direct permission requests to [Dawson Black](https://github.com/dawsonblack).
