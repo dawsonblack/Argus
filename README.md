@@ -14,10 +14,10 @@ With the example chandelier configured, Argus can look up its `brightness` comma
 | --- | --- |
 | `/homes` | View, create, and enter homes. |
 | `/homes/:slug` | Manage a home, create spaces, and navigate between them. |
-| `/homes/:home_slug/:space_slug` | Manage a space, add appliances, and control connected devices while monitoring their reported state. |
+| `/homes/:home_slug/:space_slug` | Manage a space, add appliances (not fully configured), and control connected devices while monitoring their reported state. |
 | `/chat` | Interact with the LLM-powered Argus assistant and explore conversation history, make requests, and view their results. |
 
-The [router](lib/argus_web/router.ex) also exposes read-only JSON routes under `/api/homes` for browsing homes, spaces, appliances, and commands.
+The [router](lib/argus_web/router.ex) also exposes read-only JSON routes under `/api/homes` for retrieving stored home, space, appliance, and command information.
 
 **Current limits.** The dashboard supports multiple homes. Chat uses a shared conversation and targets the home with slug `house`. Each appliance tool call addresses one appliance. Model choices can vary, especially when several devices have similar names. Include the space in a request.
 
@@ -169,6 +169,8 @@ Set the test database credentials in [config/test.exs](config/test.exs). The Mix
 | `python -m unittest discover -s test/python -v` | Check Python protocol responses and math behavior with mocked device I/O. Requires the Python dependencies. |
 | `mix test --only llm` | Exercise the configured Ollama model against a simulated 100-device home. Repeated cases run ten attempts each. |
 | `mix test` | Run the full ExUnit suite, including model tests. Python tests run separately. |
+
+LLM behavior tests account for the stochastic nature of language models. Each repeated test runs ten iterations and requires at least nine to pass. A single failed iteration produces a warning without failing the overall test; two or more failures cause the test to fail. Since you're repeatedly calling a real LLM model, running tests can take some time depending on how beefy your host specs are and the model you're using.
 
 The [model behavior suite](test/argus/assistant/llm_behavior_test.exs) currently skips the ambiguous-target case. Simulated devices test tool selection and payloads. Verify pairing and physical state changes on the actual hardware.
 
