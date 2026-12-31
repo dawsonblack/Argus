@@ -100,11 +100,29 @@ defmodule ArgusWeb.StewardComponents do
   end
 
   def appliance_icon(appliance) do
-    name = String.downcase(appliance.name || "")
+    name = (appliance.name || "") |> String.downcase() |> String.replace(~r/[-_]+/, " ")
+
     cond do
-      String.contains?(name, ["light", "lamp"]) -> "light"
-      appliance.type == :switch_slider -> "audio"
-      true -> "power"
+      String.contains?(name, ["light", "lamp", "chandelier", "sconce", "lantern"]) ->
+        "light"
+
+      Regex.match?(
+        ~r/\b(?:speakers?|loudspeakers?|horns?|stereos?|audio|noise|sound|soundbars?|subwoofers?|amplifiers?|buzzers?|sirens?)\b/,
+        name
+      ) ->
+        "audio"
+
+      Regex.match?(~r/\b(?:fans?|ventilators?|blowers?|range hoods?|extractors?|bed ?jets?)\b/, name) ->
+        "fan"
+
+      Regex.match?(~r/\b(?:(?:smart ?|door ?)?(?:un)?lock(?:s|ed|ing)?|dead ?bolts?)\b/, name) ->
+        "lock"
+
+      Regex.match?(~r/\b(?:doors?|doorways?|gates?|garage openers?)\b/, name) ->
+        "door"
+
+      true ->
+        "power"
     end
   end
 
