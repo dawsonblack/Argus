@@ -23,19 +23,28 @@ The [router](lib/argus_web/router.ex) also exposes read-only JSON routes under `
 
 ## Run locally
 
-These instructions are for the owner and authorized developers. Start with a fresh development database and the radios disabled. This lets you explore the interface without Python, Ollama, or physical devices.
+These instructions are for the owner and authorized developers. Start with a fresh development database and the device workers disabled. You can explore the web interface without Python, Ollama, or physical devices, then enable the services you need.
 
-### 1. Configure Phoenix and PostgreSQL
+### 1. Prepare the development environment
 
-Install Git, Elixir with Mix and a compatible Erlang/OTP release, and PostgreSQL. [Mix](mix.exs) declares Elixir `~> 1.14`. Run commands from the repository root.
+Install Git, Elixir with Mix and compatible Erlang/OTP, and PostgreSQL. [Mix](mix.exs) declares Elixir `~> 1.14`. Start PostgreSQL before running the setup commands.
 
-In [config/dev.exs](config/dev.exs), set the `Argus.Repo` credentials for a local role that can create `argus_dev`, or create that database in advance. Replace the machine-specific `http:` option **inside the existing endpoint configuration** with this line.
+Clone the repository and run the remaining commands from its root.
+
+```sh
+git clone https://github.com/dawsonblack/Argus.git
+cd Argus
+mix local.hex --force
+mix local.rebar --force
+```
+
+In [config/dev.exs](config/dev.exs), configure the `Argus.Repo` credentials for a local PostgreSQL role that can create `argus_dev`, or create that database in advance. Replace the machine-specific `http:` option **inside the existing endpoint configuration** with:
 
 ```elixir
 http: [ip: {127, 0, 0, 1}, port: 4000],
 ```
 
-Add this separate setting at the top level of the same file.
+Add the following separate setting at the top level of the same file.
 
 ```elixir
 config :argus, :start_device_workers, false
@@ -55,23 +64,117 @@ mix assets.build
 mix phx.server
 ```
 
-Open [the homes page](http://127.0.0.1:4000/homes). Create a home named **House** with a placeholder address, add a space named **Living Room**, then refresh. The space should still appear. With workers disabled, device requests have no radio connection and can time out.
+Open [the homes page](http://127.0.0.1:4000/homes). Create a home named **House** with a placeholder address, then add a space named **Living Room**. Refresh the page to verify persistence. The home name matters because the assistant currently targets the slug `house`. With device workers disabled, appliance requests can time out.
 
 > [!CAUTION]
-> Skip `mix setup` on this revision. Its `ecto.setup` alias expects `priv/repo/seeds.exs`, which is absent. The two available scripts are destructive. [home_seeds.exs](priv/repo/home_seeds.exs) truncates homes, spaces, appliances, and commands. [message_seeds.exs](priv/repo/message_seeds.exs) clears chat history and associated tool calls.
+> Skip `mix setup` on this revision. Its `ecto.setup` alias expects `priv/repo/seeds.exs`, which is absent. The two available seed scripts are destructive. [home_seeds.exs](priv/repo/home_seeds.exs) truncates homes, spaces, appliances, and commands. [message_seeds.exs](priv/repo/message_seeds.exs) clears chat history and associated tool calls. Use them as reference material when configuring your own installation.
 
-### 3. Enable optional services
+### 3. Enable the local assistant
 
-**Local chat.** Start Ollama and run `ollama pull qwen3:8b`. Argus calls `http://localhost:11434/api/chat` with an 8,192-token context window. Change the model, port, or context size in [config/config.exs](config/config.exs). For a first check, open [chat](http://127.0.0.1:4000/chat) and ask which appliances are available. An empty home has an empty directory.
+Install and start [Ollama](https://ollama.com/), then download the default model.
 
-**Math and radio adapters.** Create a virtual environment with `python -m venv .venv`. Activate it in the shell that starts Phoenix, then run `python -m pip install -r requirements.txt`. The workers and math tool invoke `python` by name. The [math script](assets/scripts/evaluate_latex.py) uses SymPy and can run with device workers disabled.
+```sh
+ollama pull qwen3:8b
+```
 
-**Hardware.** Stop Phoenix before pairing. Configure the relevant device records and commands, remove the `:start_device_workers, false` override, then restart Phoenix. This switch starts both the Bluetooth supervisor and the Zigbee worker.
+Argus calls `http://localhost:11434/api/chat` with an 8,192-token context window. The model, port, and context size are configurable in [config/config.exs](config/config.exs).
 
-- **Zigbee** uses an EZSP coordinator. Set the serial path in [zigbee_daemon.py](assets/scripts/zigbee_daemon.py). For example, run `python assets/scripts/pair_zigbee.py --port COM3 --seconds 120` and put the device in pairing mode. Substitute the same port in both places. Pairing updates `zigbee.db`. Configure the appliance and its endpoint, cluster, and commands separately in PostgreSQL.
-- **Bluetooth LE** uses Bleak. Configure the device identifier for the host platform, the characteristic UUIDs, and any required lifecycle handshake. The noise maker in the home seed script illustrates how separate read and write commands share a property name.
+Open [chat](http://127.0.0.1:4000/chat) and send a message. Asking which appliances are available should use the directory for the home you created. An empty home has no configured appliances.
 
-Use [Argus.Homes](lib/argus/homes.ex) to create an appliance under a home or space and add its commands. Read the home seed script for examples before adapting individual definitions. Device addresses and command mappings are specific to the hardware.
+### 4. Prepare Python for math and device communication
+
+Install a Python 3 version compatible with the packages in [requirements.txt](requirements.txt). Create a virtual environment and activate it in the same shell that runs Phoenix.
+
+**Windows (PowerShell)**
+
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+**Linux or macOS**
+
+```sh
+python3 -m venv venv
+source venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+The device workers and math tool invoke `python` by name, so ensure that command resolves to the activated environment. If Phoenix was already running, restart it from that environment. The [math script](assets/scripts/evaluate_latex.py) uses SymPy and works with device workers disabled.
+
+### 5. Configure physical appliances
+
+Stop Phoenix before configuring or pairing devices. Adding a device to the database does not pair it or define its supported commands; device configuration is currently performed through code.
+
+#### Zigbee
+
+Connect a compatible Zigbee coordinator and set `SERIAL_PORT`, `BAUDRATE`, and `RADIO_TYPE` at the top of [zigbee_daemon.py](assets/scripts/zigbee_daemon.py). The defaults are COM3, 115200 baud, and EZSP. Use the settings required by your coordinator.
+
+Pairing requires a coordinator database named `zigbee.db` in the repository root. The file is not committed to Git. For a fresh installation, initialize the coordinator by running the daemon directly from the repository root:
+
+```sh
+python assets/scripts/zigbee_daemon.py
+```
+
+Wait for the JSON message `{"connection": "connected"}`. Close the daemon's input cleanly (Ctrl+D on Linux/macOS, or Ctrl+Z followed by Enter in a Windows console) and verify that `zigbee.db` exists before proceeding. Back up an existing coordinator database before changing network configuration.
+
+With Phoenix and the daemon stopped, run the pairing utility and put the appliance into pairing mode.
+
+```sh
+python assets/scripts/pair_zigbee.py --port COM3 --seconds 120
+```
+
+Replace COM3 with your coordinator's serial path. The pairing utility currently hardcodes 115200 baud and EZSP; if you changed either daemon setting, update the matching values in [pair_zigbee.py](assets/scripts/pair_zigbee.py) too. The pairing utility prints device identifiers, endpoints, and supported clusters. Record the identifier and command information needed for your appliance.
+
+#### Bluetooth LE
+
+Find the device identifier recognized by your operating system, the GATT characteristic UUIDs for its supported operations, and any required lifecycle handshake. The Bluetooth daemon uses Bleak. The noise maker in [home_seeds.exs](priv/repo/home_seeds.exs) illustrates device-specific Bluetooth commands, handshakes, and read pipelines.
+
+#### Register appliances and commands in PostgreSQL
+
+Keep the device workers disabled while registering appliances. Start the Elixir interactive shell from the repository root with `iex -S mix` (on Windows PowerShell, use `iex.bat -S mix`).
+
+For example, the following registers an on/off Zigbee light in the Living Room and defines its commands. Replace `YOUR_DEVICE_IEEE_ADDRESS` with the actual identifier, and use this command mapping only if the device supports the On/Off cluster (6) at endpoint 1.
+
+```elixir
+alias Argus.Homes
+
+home = Homes.get_home_by_slug("house")
+space = Homes.get_space_by_slug(home, "living-room")
+
+{:ok, light} = Homes.create_appliance(space, %{
+  name: "Example Light",
+  mac_address: "YOUR_DEVICE_IEEE_ADDRESS",
+  protocol: "zigbee",
+  type: :switch
+})
+
+for {name, command_id} <- [{"on", 1}, {"off", 0}] do
+  {:ok, _} = Homes.create_appliance_command(light, %{
+    name: name,
+    command_type: "write",
+    cluster: 6,
+    endpoint: 1,
+    command: [["static", command_id]]
+  })
+end
+
+{:ok, _} = Homes.create_appliance_command(light, %{
+  name: "power",
+  command_type: "read",
+  cluster: 6,
+  endpoint: 1,
+  attribute: 0,
+  command: [["lookup", [[0, "off"], [1, "on"], [false, "off"], [true, "on"]]]]
+})
+```
+
+Use [Argus.Homes](lib/argus/homes.ex) to register other appliances and their commands under a home or space. Bluetooth commands use characteristic UUIDs instead of Zigbee endpoints and clusters. Consult the hardware-specific examples in the home seed script and the command pipeline example below.
+
+Exit the interactive shell, remove the `:start_device_workers, false` override from `config/dev.exs`, then run `mix phx.server` from the activated Python environment. This enables both the Bluetooth supervisor and Zigbee worker; the current startup configuration assumes the coordinator is available. Restart Phoenix after adding or changing device records because workers discover their registered appliances at startup.
+
+Open the relevant space and verify that a configured appliance can report its state and respond to a command. Pairing, registration, and command definitions must all be correct for device control to work.
 
 ## Architecture
 
