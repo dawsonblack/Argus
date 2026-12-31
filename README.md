@@ -77,18 +77,37 @@ Use [Argus.Homes](lib/argus/homes.ex) to create an appliance under a home or spa
 
 ```mermaid
 flowchart TD
-    UI["LiveView controls"] --> Pipeline["CommandPipeline"]
-    Chat["Chat LiveView"] <--> Assistant["Argus.Assistant"]
-    Assistant <--> Ollama["Local Ollama"]
-    Assistant --> Tools["Appliance tools"]
-    Tools --> Pipeline
-    Pipeline --> Bus["Phoenix PubSub"]
-    Bus <--> BLE["Bluetooth worker per appliance"]
-    Bus <--> ZB["Shared Zigbee worker"]
-    BLE <--> Bleak["Python · Bleak"]
-    ZB <--> ZHA["Python · ZHA and zigpy"]
-    Bus -->|State reports| UI
-    Bus -->|Request results| Tools
+    Chat["ChatLive"] <--> ChatBus
+    ChatBus <--> Assistant["Argus.Assistant · GenServer"]
+    Assistant <--> LLM["Argus.Assistant.LLM"]
+    LLM <-->|HTTP| Ollama["Ollama"]
+    LLM <--> Tools["Appliance tools"]
+
+    Space["SpaceLive"] -->|send_update| UI["Appliance LiveComponents"]
+    Space -->|Initial reads| Pipeline["CommandPipeline"]
+    UI -->|Writes and state decoding| Pipeline
+    Tools <-->|Synchronous reads and writes| Pipeline
+
+    subgraph PubSub["Phoenix PubSub · Argus.PubSub"]
+        ChatBus["chat:global"]
+        Async["appliance:mac"]
+        Sync["appliance-sync:mac"]
+    end
+
+    Pipeline -->|Asynchronous requests| Async
+    Pipeline <-->|Correlated requests and results| Sync
+    Async -->|State reports| Space
+
+    Async <--> BLE["BluetoothWorker per appliance"]
+    Async <--> ZB["Shared ZigbeeWorker"]
+    Sync <--> BLE
+    Sync <--> ZB
+
+    BLE <-->|JSON over Elixir port| Bleak["Python Bluetooth daemon · Bleak"]
+    ZB <-->|JSON over Elixir port| ZHA["Python Zigbee daemon · ZHA and zigpy"]
+
+    Bleak <-->|BLE GATT| BTDevices["Bluetooth appliances"]
+    ZHA <-->|Zigbee coordinator| ZBDevices["Zigbee appliances"]
 ```
 
 [Argus.Application](lib/argus/application.ex) supervises the Phoenix endpoint, Ecto repository, PubSub, assistant, and optional device processes. Each Bluetooth worker owns a Python process. Zigbee appliances share one worker and one Python process. Elixir ports carry newline-delimited JSON between the workers and their daemons.
