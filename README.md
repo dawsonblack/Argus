@@ -75,42 +75,60 @@ Use [Argus.Homes](lib/argus/homes.ex) to create an appliance under a home or spa
 
 ## Architecture
 
+Argus has two entry points for controlling devices. The web interface sends commands through LiveView, while the assistant uses tools selected by its language model. Both paths use the same command pipeline.
+
+### Where to start
+
+| To understand | Start with |
+| --- | --- |
+| Application startup and supervision | [Argus.Application](lib/argus/application.ex) |
+| Assistant behavior and the conversation loop | [Argus.Assistant](lib/argus/Assistant.ex) |
+| Ollama integration and tool execution | [LLM](lib/argus/assistant/llm.ex) and [Tools](lib/argus/assistant/tools.ex) |
+| Direct appliance controls | [SpaceLive](lib/argus_web/live/space_live.ex) and [ApplianceControls](lib/argus_web/live/appliance_controls.ex) |
+| Device command processing | [CommandPipeline](lib/argus/device_communication/command_pipeline.ex) |
+| Physical device communication | [Device workers](lib/argus/device_communication/) and [Python scripts](assets/scripts/) |
+| Domain model and persistence | [Homes](lib/argus/homes.ex), [Chat](lib/argus/chat.ex), and [Repo](lib/argus/repo.ex) |
+
+### Assistant architecture
+
 ```mermaid
 flowchart TD
-    Chat["ChatLive"] <--> ChatBus
-    ChatBus <--> Assistant["Argus.Assistant · GenServer"]
-    Assistant <--> LLM["Argus.Assistant.LLM"]
+    Chat["ChatLive"] <-->|chat:global| Assistant["Assistant GenServer"]
+    Assistant <--> LLM["LLM interface"]
     LLM <-->|HTTP| Ollama["Ollama"]
-    LLM <--> Tools["Appliance tools"]
-
-    Space["SpaceLive"] -->|send_update| UI["Appliance LiveComponents"]
-    Space -->|Initial reads| Pipeline["CommandPipeline"]
-    UI -->|Writes and state decoding| Pipeline
-    Tools <-->|Synchronous reads and writes| Pipeline
-
-    subgraph PubSub["Phoenix PubSub · Argus.PubSub"]
-        ChatBus["chat:global"]
-        Async["appliance:mac"]
-        Sync["appliance-sync:mac"]
-    end
-
-    Pipeline -->|Asynchronous requests| Async
-    Pipeline <-->|Correlated requests and results| Sync
-    Async -->|State reports| Space
-
-    Async <--> BLE["BluetoothWorker per appliance"]
-    Async <--> ZB["Shared ZigbeeWorker"]
-    Sync <--> BLE
-    Sync <--> ZB
-
-    BLE <-->|JSON over Elixir port| Bleak["Python Bluetooth daemon · Bleak"]
-    ZB <-->|JSON over Elixir port| ZHA["Python Zigbee daemon · ZHA and zigpy"]
-
-    Bleak <-->|BLE GATT| BTDevices["Bluetooth appliances"]
-    ZHA <-->|Zigbee coordinator| ZBDevices["Zigbee appliances"]
+    LLM <--> Tools["Tool dispatcher"]
+    Tools --> Appliance["Appliance tools"]
+    Tools --> Math["Math tool"]
+    Appliance <-->|Read or write| Pipeline["CommandPipeline"]
 ```
 
-[Argus.Application](lib/argus/application.ex) supervises the Phoenix endpoint, Ecto repository, PubSub, assistant, and optional device processes. Each Bluetooth worker owns a Python process. Zigbee appliances share one worker and one Python process. Elixir ports carry newline-delimited JSON between the workers and their daemons.
+### Device communication architecture
+
+```mermaid
+flowchart TD
+    UI["SpaceLive + appliance controls"]
+    Tools["Assistant appliance tools"]
+
+    UI -->|Async reads and writes| Pipeline["CommandPipeline"]
+    Tools <-->|Sync reads and writes| Pipeline
+
+    Pipeline <-->|Commands and correlated results| Bus["Phoenix PubSub"]
+    Bus -->|State reports| UI
+
+    Bus <--> BLE["Bluetooth workers"]
+    Bus <--> ZB["Zigbee worker"]
+
+    BLE <-->|Elixir port| Bleak["Bluetooth daemons"]
+    ZB <-->|Elixir port| Zigbee["Zigbee daemon"]
+
+    Bleak <-->|BLE GATT| BTDevices["Bluetooth appliances"]
+    Zigbee <--> Coordinator["Zigbee coordinator"]
+    Coordinator <-->|Zigbee| ZBDevices["Zigbee appliances"]
+```
+
+[Argus.Application](lib/argus/application.ex) supervises the Phoenix endpoint, Ecto repository, PubSub, assistant, and optional device processes. At startup, each configured Bluetooth appliance gets its own worker and Python daemon. Zigbee appliances share one worker and one Python daemon. Both use newline-delimited JSON over Elixir ports.
+
+A single PubSub instance handles three topic families. Chat uses `chat:global`, asynchronous appliance requests and state reports use `appliance:<mac>`, and synchronous appliance requests and correlated results use `appliance-sync:<mac>`. Appliance topics use lowercase MAC addresses. `SpaceLive` receives asynchronous state reports and forwards them to appliance LiveComponents, which decode the reports using `CommandPipeline`.
 
 ### How a chat request becomes a command
 
