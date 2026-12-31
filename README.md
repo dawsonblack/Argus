@@ -27,7 +27,7 @@ These instructions are for the owner and authorized developers. Start with a fre
 
 ### 1. Prepare the development environment
 
-Install Git, Elixir with Mix and compatible Erlang/OTP, and PostgreSQL. [Mix](mix.exs) declares Elixir `~> 1.14`. Start PostgreSQL before running the setup commands.
+Install Git, Elixir with Mix and compatible Erlang/OTP, and PostgreSQL. [Mix](mix.exs) declares Elixir `~> 1.15`. Start PostgreSQL before running the setup commands.
 
 Clone the repository and run the remaining commands from its root.
 
