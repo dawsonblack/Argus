@@ -202,77 +202,82 @@ defmodule Argus.LimitCaseSimulatedHomeSeeds do
   defp protocol(profile) when profile in [:noise_maker, :bedjet], do: "bluetooth"
   defp protocol(_profile), do: "zigbee"
 
-  defp command(appliance, name, type, pipeline, metadata) do
-    {:ok, _} =
-      Homes.create_appliance_command(
-        appliance,
-        Map.merge(%{name: name, command_type: type, command: pipeline}, metadata)
-      )
+  defp command(name, type, pipeline, metadata) do
+    Map.merge(%{name: name, command_type: type, command: pipeline}, metadata)
   end
 
-  defp read(appliance, name, cluster, attribute, pipeline) do
-    command(appliance, name, "read", pipeline, %{
-      cluster: cluster,
-      endpoint: 1,
-      attribute: attribute
-    })
+  defp direct_command(appliance, attrs) do
+    {:ok, _} = Homes.create_appliance_command(appliance, attrs)
   end
 
-  defp write(appliance, name, cluster, pipeline) do
-    command(appliance, name, "write", pipeline, %{cluster: cluster, endpoint: 1})
+  defp cell(appliance, type, commands) do
+    commands =
+      Enum.map(commands, fn {role, attrs} -> Map.put(attrs, :role, Atom.to_string(role)) end)
+
+    {:ok, _} = Homes.create_appliance_cell(appliance, %{type: type}, commands)
+  end
+
+  defp read(name, cluster, attribute, pipeline) do
+    command(name, "read", pipeline, %{cluster: cluster, endpoint: 1, attribute: attribute})
+  end
+
+  defp write(name, cluster, pipeline) do
+    command(name, "write", pipeline, %{cluster: cluster, endpoint: 1})
   end
 
   defp power(appliance) do
-    write(appliance, "on", 6, [["static", 0x01]])
-    write(appliance, "off", 6, [["static", 0x00]])
-    write(appliance, "toggle", 6, [["static", 0x02]])
-
-    read(appliance, "power", 6, 0, [
-      ["lookup", [[0, "off"], [1, "on"], [false, "off"], [true, "on"]]]
-    ])
+    cell(appliance, "switch",
+      activate: write("on", 6, [["static", 0x01]]),
+      deactivate: write("off", 6, [["static", 0x00]]),
+      activation_state: read("power", 6, 0, [
+        ["lookup", [[0, "off"], [1, "on"], [false, "off"], [true, "on"]]]
+      ])
+    )
   end
 
   # Same percentage transformation as the real dimmer seeds. The speed and
   # volume profiles reuse it as a fictional continuous level interface.
   defp level(appliance, property) do
-    read(appliance, property, 8, 0, [["mul", 100], ["add", 127], ["div", 254]])
-
-    write(appliance, property, 8, [
-      ["max", 0],
-      ["min", 100],
-      ["mul", 254],
-      ["add", 50],
-      ["div", 100],
-      ["list", 0],
-      ["prepend", [0x04]]
-    ])
+    cell(appliance, "slider",
+      value: read(property, 8, 0, [["mul", 100], ["add", 127], ["div", 254]]),
+      set_value: write(property, 8, [
+        ["max", 0],
+        ["min", 100],
+        ["mul", 254],
+        ["add", 50],
+        ["div", 100],
+        ["list", 0],
+        ["prepend", [0x04]]
+      ])
+    )
   end
 
   # A synthetic numeric command. No claim of compatibility with real devices.
   defp numeric(appliance, name, cluster, attribute, command_id, min, max) do
-    read(appliance, name, cluster, attribute, [])
-
-    write(appliance, name, cluster, [
-      ["max", min],
-      ["min", max],
-      ["list"],
-      ["prepend", [command_id]]
-    ])
+    cell(appliance, "slider",
+      value: read(name, cluster, attribute, []),
+      set_value: write(name, cluster, [
+        ["max", min],
+        ["min", max],
+        ["list"],
+        ["prepend", [command_id]]
+      ])
+    )
   end
 
   # Convert a supported string to a synthetic command argument.
   # The multiplication rejects a missing lookup result before dispatch.
   defp enum_value(appliance, name, cluster, attribute, command_id, values) do
-    read(appliance, name, cluster, attribute, [
+    direct_command(appliance, read(name, cluster, attribute, [
       ["lookup", Enum.map(values, fn {text, code} -> [code, text] end)]
-    ])
+    ]))
 
-    write(appliance, name, cluster, [
+    direct_command(appliance, write(name, cluster, [
       ["lookup", Enum.map(values, fn {text, code} -> [text, code] end)],
       ["mul", 1],
       ["list"],
       ["prepend", [command_id]]
-    ])
+    ]))
   end
 
   defp add_commands(appliance, :switch), do: power(appliance)
@@ -303,43 +308,48 @@ defmodule Argus.LimitCaseSimulatedHomeSeeds do
 
   # Window coverings and the theater screen use 0 = open/raised, 100 = closed/lowered.
   defp add_commands(appliance, profile) when profile in [:blinds, :screen] do
-    write(appliance, "stop", 0x0102, [["static", 0x02]])
+    direct_command(appliance, write("stop", 0x0102, [["static", 0x02]]))
     numeric(appliance, "position", 0x0102, 0x0008, 0x05, 0, 100)
   end
 
   # Garage doors and the water valve are binary position controls, not dimmers.
   defp add_commands(appliance, :binary_position) do
-    write(appliance, "open", 0xFC01, [["static", 0x01]])
-    write(appliance, "close", 0xFC01, [["static", 0x00]])
-    read(appliance, "position", 0xFC01, 0, [["lookup", [[0, "closed"], [1, "open"]]]])
+    cell(appliance, "switch",
+      activate: write("open", 0xFC01, [["static", 0x01]]),
+      deactivate: write("close", 0xFC01, [["static", 0x00]]),
+      activation_state: read("position", 0xFC01, 0, [["lookup", [[0, "close"], [1, "open"]]]])
+    )
   end
 
   # Lock state and physical door position are different properties.
   defp add_commands(appliance, :lock) do
-    write(appliance, "lock", 0x0101, [["static", 0x00]])
-    write(appliance, "unlock", 0x0101, [["static", 0x01]])
-    read(appliance, "lock_state", 0x0101, 0, [["lookup", [[1, "locked"], [2, "unlocked"]]]])
-    read(appliance, "door_state", 0xFC02, 0, [["lookup", [[0, "closed"], [1, "open"]]]])
+    cell(appliance, "switch",
+      activate: write("lock", 0x0101, [["static", 0x00]]),
+      deactivate: write("unlock", 0x0101, [["static", 0x01]]),
+      activation_state: read("lock_state", 0x0101, 0, [["lookup", [[1, "lock"], [2, "unlock"]]]])
+    )
+
+    direct_command(appliance, read("door_state", 0xFC02, 0, [["lookup", [[0, "closed"], [1, "open"]]]]))
   end
 
   defp add_commands(appliance, :temperature_sensor) do
-    read(appliance, "temperature", 0x0402, 0, [["div", 100]])
+    direct_command(appliance, read("temperature", 0x0402, 0, [["div", 100]]))
   end
 
   defp add_commands(appliance, :humidity_sensor) do
-    read(appliance, "humidity", 0x0405, 0, [["div", 100]])
+    direct_command(appliance, read("humidity", 0x0405, 0, [["div", 100]]))
   end
 
   defp add_commands(appliance, :motion_sensor) do
-    read(appliance, "motion", 0x0406, 0, [["lookup", [[0, "clear"], [1, "detected"]]]])
+    direct_command(appliance, read("motion", 0x0406, 0, [["lookup", [[0, "clear"], [1, "detected"]]]]))
   end
 
   defp add_commands(appliance, :leak_sensor) do
-    read(appliance, "leak", 0xFC03, 0, [["lookup", [[0, "dry"], [1, "wet"]]]])
+    direct_command(appliance, read("leak", 0xFC03, 0, [["lookup", [[0, "dry"], [1, "wet"]]]]))
   end
 
   defp add_commands(appliance, :thermostat) do
-    read(appliance, "temperature", 0x0402, 0, [["div", 100]])
+    direct_command(appliance, read("temperature", 0x0402, 0, [["div", 100]]))
     numeric(appliance, "target_temperature", 0xFC04, 0, 1, 16, 30)
 
     enum_value(appliance, "mode", 0xFC04, 1, 2, [
@@ -355,34 +365,21 @@ defmodule Argus.LimitCaseSimulatedHomeSeeds do
     read_uuid = %{uuid: "80c37f00-cc16-11e4-8830-0800200c9a66"}
 
     # Retain the real noise maker's pipeline shape, with a dummy handshake.
-    command(
-      appliance,
-      "handshake",
-      "lifecycle",
-      [["static", [0x06, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF]]],
-      write_uuid
+    direct_command(appliance, command("handshake", "lifecycle",
+      [["static", [0x06, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF]]], write_uuid))
+
+    cell(appliance, "switch",
+      activate: command("on", "write", [["static", [0x02, 0x01]]], write_uuid),
+      deactivate: command("off", "write", [["static", [0x02, 0x00]]], write_uuid),
+      activation_state: command("power", "read",
+        [["charat", 3], ["int", 10], ["eq", 1], ["ifelse", "on", "off"]], read_uuid)
     )
 
-    command(appliance, "on", "write", [["static", [0x02, 0x01]]], write_uuid)
-    command(appliance, "off", "write", [["static", [0x02, 0x00]]], write_uuid)
-
-    command(
-      appliance,
-      "volume",
-      "write",
-      [["min", 100], ["max", 10], ["reverse", 0x01]],
-      write_uuid
+    cell(appliance, "slider",
+      set_value: command("volume", "write",
+        [["min", 100], ["max", 10], ["reverse", 0x01]], write_uuid),
+      value: command("volume", "read", [["substr", 0, 2], ["int", 16]], read_uuid)
     )
-
-    command(
-      appliance,
-      "power",
-      "read",
-      [["charat", 3], ["int", 10], ["eq", 1], ["ifelse", "on", "off"]],
-      read_uuid
-    )
-
-    command(appliance, "volume", "read", [["substr", 0, 2], ["int", 16]], read_uuid)
   end
 
   # The BedJet profile uses invented characteristics and encodings for
@@ -395,51 +392,34 @@ defmodule Argus.LimitCaseSimulatedHomeSeeds do
     mode_uuid = %{uuid: "00000000-0000-4000-8000-000000000005"}
     modes = [{"cool", 0}, {"heat", 1}, {"dry", 2}]
 
-    command(appliance, "handshake", "lifecycle", [["static", [0]]], write_uuid)
-    command(appliance, "on", "write", [["static", [1, 1]]], write_uuid)
-    command(appliance, "off", "write", [["static", [1, 0]]], write_uuid)
-    command(appliance, "power", "read", [["lookup", [[0, "off"], [1, "on"]]]], power_uuid)
+    direct_command(appliance, command("handshake", "lifecycle", [["static", [0]]], write_uuid))
 
-    command(
-      appliance,
-      "temperature",
-      "write",
-      [["max", 18], ["min", 40], ["reverse", 2]],
-      write_uuid
+    cell(appliance, "switch",
+      activate: command("on", "write", [["static", [1, 1]]], write_uuid),
+      deactivate: command("off", "write", [["static", [1, 0]]], write_uuid),
+      activation_state: command("power", "read", [["lookup", [[0, "off"], [1, "on"]]]], power_uuid)
     )
 
-    command(appliance, "temperature", "read", [], temperature_uuid)
-
-    command(
-      appliance,
-      "fan_speed",
-      "write",
-      [["max", 0], ["min", 100], ["reverse", 3]],
-      write_uuid
+    cell(appliance, "slider",
+      set_value: command("temperature", "write",
+        [["max", 18], ["min", 40], ["reverse", 2]], write_uuid),
+      value: command("temperature", "read", [], temperature_uuid)
     )
 
-    command(appliance, "fan_speed", "read", [], speed_uuid)
-
-    command(
-      appliance,
-      "mode",
-      "write",
-      [
-        ["lookup", Enum.map(modes, fn {text, code} -> [text, code] end)],
-        ["mul", 1],
-        ["reverse", 4]
-      ],
-      write_uuid
+    cell(appliance, "slider",
+      set_value: command("fan_speed", "write",
+        [["max", 0], ["min", 100], ["reverse", 3]], write_uuid),
+      value: command("fan_speed", "read", [], speed_uuid)
     )
 
-    command(
-      appliance,
-      "mode",
-      "read",
-      [
-        ["lookup", Enum.map(modes, fn {text, code} -> [code, text] end)]
-      ],
-      mode_uuid
-    )
+    direct_command(appliance, command("mode", "write", [
+      ["lookup", Enum.map(modes, fn {text, code} -> [text, code] end)],
+      ["mul", 1],
+      ["reverse", 4]
+    ], write_uuid))
+
+    direct_command(appliance, command("mode", "read", [
+      ["lookup", Enum.map(modes, fn {text, code} -> [code, text] end)]
+    ], mode_uuid))
   end
 end
