@@ -13,6 +13,7 @@ defmodule Argus.Homes.Appliance do
     belongs_to :space, Argus.Homes.Space
 
     has_many :appliance_commands, Argus.Homes.ApplianceCommand
+    has_many :appliance_cells, Argus.Homes.ApplianceCell
 
     timestamps(type: :utc_datetime)
   end

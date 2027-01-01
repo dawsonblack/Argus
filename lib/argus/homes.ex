@@ -9,6 +9,7 @@ defmodule Argus.Homes do
   alias Argus.Homes.Home
   alias Argus.Homes.Space
   alias Argus.Homes.Appliance
+  alias Argus.Homes.ApplianceCell
   alias Argus.Homes.ApplianceCommand
 
 
@@ -31,6 +32,24 @@ defmodule Argus.Homes do
     ApplianceCommand
     |> where([c], c.appliance_id == ^appliance_id and c.command_type == ^command_type)
     |> Repo.all()
+  end
+
+  def list_appliance_cells(%Appliance{id: appliance_id}) do
+    ApplianceCell
+    |> where([c], c.appliance_id == ^appliance_id)
+    |> order_by([c], c.id)
+    |> preload(:appliance_commands)
+    |> Repo.all()
+  end
+
+  def list_direct_appliance_commands(%Appliance{id: appliance_id}) do
+    ApplianceCommand
+    |> where([c], c.appliance_id == ^appliance_id and is_nil(c.appliance_cell_id))
+    |> Repo.all()
+  end
+
+  def get_cell_command_by_role(%ApplianceCell{id: cell_id}, role) do
+    Repo.get_by(ApplianceCommand, appliance_cell_id: cell_id, role: role)
   end
 
   def list_appliances_in_home(%Home{id: home_id}) do
@@ -90,18 +109,36 @@ defmodule Argus.Homes do
     |> Repo.insert()
   end
 
-  def create_appliance_command(appliance, attrs) do
-    attrs =
-    case attrs[:command] do
-      nil -> attrs
-      command -> Map.put(attrs, :command, Jason.encode!(command))
-    end
-
+  @doc """
+  Creates a direct appliance command. Direct commands do not have cell roles.
+  """
+  def create_appliance_command(%Appliance{} = appliance, attrs) do
     %ApplianceCommand{}
-    |> ApplianceCommand.changeset(attrs)
+    |> ApplianceCommand.changeset(encode_command(attrs))
     |> Ecto.Changeset.put_assoc(:appliance, appliance)
     |> Repo.insert()
   end
+
+  @doc """
+  Creates a cell and all of its required commands in one operation.
+
+  The command attributes must fulfill the entire contract for the selected
+  type. If any command is invalid, neither the cell nor its commands are saved.
+  """
+  def create_appliance_cell(%Appliance{id: appliance_id}, attrs, commands)
+      when is_list(commands) do
+    %ApplianceCell{appliance_id: appliance_id}
+    |> ApplianceCell.changeset(attrs, Enum.map(commands, &encode_command/1))
+    |> Repo.insert()
+  end
+
+  defp encode_command(%{command: command} = attrs) when not is_nil(command),
+    do: %{attrs | command: Jason.encode!(command)}
+
+  defp encode_command(%{"command" => command} = attrs) when not is_nil(command),
+    do: %{attrs | "command" => Jason.encode!(command)}
+
+  defp encode_command(attrs), do: attrs
 
   defp maybe_put_assoc(changeset, %Home{} = home) do
     Ecto.Changeset.put_assoc(changeset, :home, home)

@@ -8,6 +8,7 @@ defmodule Argus.Repo.Migrations.CreateApplianceCells do
   end
 
   create index(:appliance_cells, [:appliance_id])
+  create unique_index(:appliance_cells, [:id, :appliance_id])
 
   create constraint(:appliance_cells, :appliance_cell_type_valid,
     check: "type IN ('switch', 'slider')"
