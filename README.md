@@ -81,7 +81,7 @@ The decoy script uses synthetic device addresses and creates switch and slider c
 mix phx.server --simulate
 ```
 
-Simulation replaces both hardware workers for that server run. It supports the demo Zigbee on/off and brightness commands and Bluetooth noise-maker-style power and volume commands, with state stored in memory and reset on restart. It also responds to the assistant's reads and writes. No physical devices are contacted. The flag is available only in development. Simulation is off by default: stop Phoenix and run `mix phx.server` without the flag to use real workers. If you seeded decoys, restore your real appliance configuration before restarting with real workers.
+Simulation replaces both hardware workers for that server run. It supports the demo Zigbee on/off and level commands, humidity sensor reads, and Bluetooth noise-maker-style power and volume commands, with state stored in memory and reset on restart. It also responds to the assistant's reads and writes. No physical devices are contacted. The flag is available only in development. Simulation is off by default: stop Phoenix and run `mix phx.server` without the flag to use real workers. If you seeded decoys, restore your real appliance configuration before restarting with real workers.
 
 ### 3. Enable the local assistant
 
@@ -274,7 +274,7 @@ An appliance can have any number of cells and standalone commands. A cell groups
 | Switch | `activate`, `deactivate` | `activation_state` |
 | Slider | `set_value` | `value` |
 
-`Homes.create_appliance_cell/3` creates the cell and exactly one command for each required role in a single operation. The Steward renders one [switch](lib/argus_web/live/switch_cell_live.ex) or [slider](lib/argus_web/live/slider_cell_live.ex) component per cell, using the command names as labels and tracking its reported state independently. Appliances have no fixed control type; their cells and standalone commands determine the controls. Space and appliance icons are selected by name, independently of cell types.
+`Homes.create_appliance_cell/3` creates the cell and exactly one command for each required role in a single operation. The Steward renders one [switch](lib/argus_web/live/switch_cell_live.ex) or [slider](lib/argus_web/live/slider_cell_live.ex) component per cell, using the command names as labels and tracking its reported state independently. Appliances have no fixed control type; their cells and standalone commands determine the controls. Space icons are selected by name. Appliance icons prioritize names, then fall back to power switches, single switch or slider controls, or a generic appliance icon.
 
 Commands attached directly to an appliance have no role. Direct reads display their reported value and a refresh button; direct writes provide a button and, when needed, a value input. Lifecycle commands do not appear as dashboard controls. The dashboard uses command IDs to address each control, while the assistant continues to resolve commands by name and direction.
 

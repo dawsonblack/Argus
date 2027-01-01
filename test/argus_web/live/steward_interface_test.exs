@@ -283,6 +283,65 @@ defmodule ArgusWeb.StewardInterfaceTest do
     assert StewardComponents.space_icon("Living room") == "sofa"
   end
 
+  test "fallback appliance icons render only their supported variants", %{conn: conn} do
+    {:ok, home} = Homes.create_home(%{name: "Test residence", address: "Test address"})
+    {:ok, space} = Homes.create_space(home, %{name: "Utility Room"})
+
+    appliances =
+      for {name, icon} <- [
+            {"Dehumidifier", "power"},
+            {"Main Water Valve", "switch"},
+            {"Vent Damper", "slider"},
+            {"Humidity Sensor", "appliance"}
+          ] do
+        {:ok, appliance} =
+          Homes.create_appliance(space, %{
+            name: name,
+            mac_address: "fallback-#{icon}",
+            protocol: "zigbee"
+          })
+
+        case icon do
+          "power" ->
+            switch_cell(appliance, 1, "on", "off", "power")
+
+          "switch" ->
+            switch_cell(appliance, 1, "open", "close", "position")
+
+          "slider" ->
+            {:ok, _} = Homes.create_appliance_cell(appliance, %{type: "slider"}, [
+              %{name: "position", role: "value", command_type: "read", endpoint: 1, cluster: 8, attribute: 0, command: []},
+              %{name: "position", role: "set_value", command_type: "write", endpoint: 1, cluster: 8, command: [["max", 0], ["min", 100], ["list"]]}
+            ])
+
+          "appliance" ->
+            {:ok, _} = Homes.create_appliance_command(appliance, %{
+              name: "humidity", command_type: "read", endpoint: 1, cluster: 0x0405, attribute: 0,
+              command: [["div", 100]]
+            })
+        end
+
+        {appliance, icon}
+      end
+
+    {:ok, view, _} = live(conn, ~p"/homes/#{home.slug}/#{space.slug}")
+
+    for {appliance, icon} <- appliances do
+      card = "#appliance-#{appliance.slug}"
+      assert has_element?(view, card <> " .device-icon use[href='/images/argus-icons.svg##{icon}']")
+
+      if icon in ["power", "switch"] do
+        assert has_element?(view, card <> " .device-icon-active use[href='/images/argus-icons.svg##{icon}-active']")
+        refute has_element?(view, card <> " .cell-active")
+        render_after_zigbee_report(view, report(appliance, 1, 6, 1))
+        assert has_element?(view, card <> " .cell-active")
+      else
+        refute has_element?(view, card <> " .device-icon-active")
+        refute has_element?(view, card <> " .device-icon-idle")
+      end
+    end
+  end
+
   defp switch_cell(appliance, endpoint, activate, deactivate, state) do
     {:ok, cell} =
       Homes.create_appliance_cell(appliance, %{type: "switch"}, [

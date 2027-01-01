@@ -1,6 +1,6 @@
 defmodule Argus.DeviceCommunication.SimulatedWorker do
   @moduledoc """
-  Development-only simulation of the on/off and level commands used by the demo appliances.
+  Development-only simulation of the commands used by the demo appliances.
   State is held in memory; no hardware is accessed.
   """
   use GenServer
@@ -63,7 +63,7 @@ defmodule Argus.DeviceCommunication.SimulatedWorker do
          values,
          %{command_type: "read", endpoint: endpoint, cluster: cluster, command: 0}
        )
-       when cluster in [6, 8] do
+       when cluster in [6, 8, 0x0405] do
     {:read, zigbee_report(endpoint, cluster, zigbee_value(values, endpoint, cluster))}
   end
 
@@ -113,6 +113,7 @@ defmodule Argus.DeviceCommunication.SimulatedWorker do
 
   defp zigbee_value(values, endpoint, 6), do: Map.get(values, {endpoint, 6}, 0)
   defp zigbee_value(values, endpoint, 8), do: Map.get(values, {endpoint, 8}, 127)
+  defp zigbee_value(_values, _endpoint, 0x0405), do: 4500
 
   defp zigbee_report(endpoint, cluster, value) do
     %{"endpoint" => endpoint, "cluster" => cluster, "data" => %{"attribute" => 0, "value" => value}}

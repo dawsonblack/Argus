@@ -99,6 +99,19 @@ defmodule ArgusWeb.StewardComponents do
     end
   end
 
+  attr :appliance, :map, required: true
+  def appliance_glyph(assigns) do
+    icon = appliance_icon(assigns.appliance)
+    assigns = assign(assigns, icon: icon, stateful?: icon not in ["slider", "appliance"])
+
+    ~H"""
+    <div class="device-icon" data-icon={@icon}>
+      <.glyph name={if @icon == "audio", do: "audio-idle", else: @icon} class={if @stateful?, do: "device-icon-idle", else: ""}/>
+      <.glyph :if={@stateful?} name={"#{@icon}-active"} class="device-icon-active"/>
+    </div>
+    """
+  end
+
   def appliance_icon(appliance) do
     name = (appliance.name || "") |> String.downcase() |> String.replace(~r/[-_]+/, " ")
 
@@ -122,9 +135,34 @@ defmodule ArgusWeb.StewardComponents do
         "door"
 
       true ->
-        "power"
+        fallback_appliance_icon(appliance)
     end
   end
+
+  defp fallback_appliance_icon(appliance) do
+    cells = Map.get(appliance, :appliance_cells, [])
+
+    direct_controls? =
+      Enum.any?(Map.get(appliance, :appliance_commands, []), fn command ->
+        is_nil(command.appliance_cell_id) and command.command_type in ["read", "write"]
+      end)
+
+    cond do
+      Enum.any?(cells, &power_switch?/1) -> "power"
+      direct_controls? -> "appliance"
+      match?([%{type: "switch"}], cells) -> "switch"
+      match?([%{type: "slider"}], cells) -> "slider"
+      true -> "appliance"
+    end
+  end
+
+  defp power_switch?(%{type: "switch", appliance_commands: commands}) do
+    Enum.any?(commands, fn command ->
+      command.role == "activation_state" and String.downcase(command.name) == "power"
+    end)
+  end
+
+  defp power_switch?(_), do: false
 
   def count_label(count, noun), do: "#{count} #{noun}#{if count == 1, do: "", else: "s"}"
 end

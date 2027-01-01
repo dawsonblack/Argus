@@ -64,6 +64,12 @@ rooms = [
   ]},
   {"Wine Cellar", [
     {"Lights", :slider}
+  ]},
+  {"Utility Room", [
+    {"Dehumidifier", :switch},
+    {"Main Water Valve", :valve},
+    {"Vent Damper", :slider_only},
+    {"Humidity Sensor", :humidity_sensor}
   ]}
 ]
 
@@ -76,33 +82,38 @@ create_zigbee_cells = fn appliance, profile ->
     case profile do
       :lock -> {"lock", "unlock", "lock status"}
       :door -> {"open", "close", "door status"}
+      :valve -> {"open", "close", "position"}
       _ -> {"on", "off", "power"}
     end
 
   switch = %{cluster: 6, endpoint: 1}
   level = %{cluster: 8, endpoint: 1}
 
-  {:ok, _} =
-    Homes.create_appliance_cell(appliance, %{type: "switch"}, [
-      command.(active, "write", "activate", [["static", 0x01]], switch),
-      command.(inactive, "write", "deactivate", [["static", 0x00]], switch),
-      command.(
-        state, "read", "activation_state",
-        [["lookup", [[0, inactive], [1, active], [false, inactive], [true, active]]]],
-        Map.put(switch, :attribute, 0x0000)
-      )
-    ])
+  unless profile in [:slider_only, :humidity_sensor] do
+    {:ok, _} =
+      Homes.create_appliance_cell(appliance, %{type: "switch"}, [
+        command.(active, "write", "activate", [["static", 0x01]], switch),
+        command.(inactive, "write", "deactivate", [["static", 0x00]], switch),
+        command.(
+          state, "read", "activation_state",
+          [["lookup", [[0, inactive], [1, active], [false, inactive], [true, active]]]],
+          Map.put(switch, :attribute, 0x0000)
+        )
+      ])
+  end
 
-  if profile == :slider do
+  if profile in [:slider, :slider_only] do
+    {property, action} = if profile == :slider_only, do: {"position", 0x00}, else: {"brightness", 0x04}
+
     {:ok, _} =
       Homes.create_appliance_cell(appliance, %{type: "slider"}, [
         command.(
-          "brightness", "read", "value",
+          property, "read", "value",
           [["mul", 100], ["add", 127], ["div", 254]],
           Map.put(level, :attribute, 0x0000)
         ),
         command.(
-          "brightness", "write", "set_value",
+          property, "write", "set_value",
           [
             ["max", 0],
             ["min", 100],
@@ -110,11 +121,23 @@ create_zigbee_cells = fn appliance, profile ->
             ["add", 50],
             ["div", 100],
             ["list", 0],
-            ["prepend", [0x04]]
+            ["prepend", [action]]
           ],
           level
         )
       ])
+  end
+
+  if profile == :humidity_sensor do
+    {:ok, _} =
+      Homes.create_appliance_command(appliance, %{
+        name: "humidity",
+        command_type: "read",
+        cluster: 0x0405,
+        endpoint: 1,
+        attribute: 0x0000,
+        command: [["div", 100]]
+      })
   end
 end
 

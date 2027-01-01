@@ -24,6 +24,7 @@ defmodule Argus.DeviceCommunication.SimulatedWorkerTest do
 
     assert_receive {:state_update, %{"cluster" => 6, "data" => %{"value" => 0}}}, 1000
     assert {:state_update, %{"data" => %{"value" => 127}}} = read_zigbee(mac, 1, 8)
+    assert {:state_update, %{"data" => %{"value" => 4500}}} = read_zigbee(mac, 1, 0x0405)
 
     :ok =
       CommandPipeline.send_command_to_device(%{
@@ -42,6 +43,15 @@ defmodule Argus.DeviceCommunication.SimulatedWorkerTest do
     assert_receive {:state_update, %{"cluster" => 6, "data" => %{"value" => 0}}}, 1000
     assert_receive {:state_update, %{"cluster" => 8, "data" => %{"value" => 0}}}, 1000
     assert {:state_update, %{"data" => %{"value" => 0}}} = read_zigbee(mac, 1, 8)
+
+    assert {:command_result, %{"status" => "acknowledged"}} =
+             CommandPipeline.send_command_to_device_synchronously(%{
+               mac_address: mac, endpoint: 1, cluster: 8, command: [0, [127, 0]]
+             })
+
+    assert_receive {:state_update, %{"cluster" => 8, "data" => %{"value" => 127}}}, 1000
+    refute_received {:state_update, %{"cluster" => 6}}
+    assert {:state_update, %{"data" => %{"value" => 0}}} = read_zigbee(mac, 1, 6)
   end
 
   test "Bluetooth reports preserve both power and volume in the read characteristic" do
