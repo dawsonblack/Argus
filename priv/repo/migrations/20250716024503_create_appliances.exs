@@ -7,7 +7,6 @@ defmodule Argus.Repo.Migrations.CreateAppliances do
       add :mac_address, :string, null: false
       add :protocol, :string, null: false
       add :slug, :string, null: false
-      add :type, :string, null: false, default: "switch"
 
       add :space_id, references(:spaces, on_delete: :nothing)
       add :home_id, references(:homes, on_delete: :nothing)
