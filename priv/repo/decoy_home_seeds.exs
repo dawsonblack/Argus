@@ -58,7 +58,7 @@ rooms = [
     {"Lights", :slider}
   ]},
   {"Theater", [
-    {"Screen", :switch},
+    {"Screen", :slider_only},
     {"Projector", :switch},
     {"Lights", :slider}
   ]},
@@ -66,7 +66,7 @@ rooms = [
     {"Lights", :slider}
   ]},
   {"Utility Room", [
-    {"Dehumidifier", :switch},
+    {"Dehumidifier", :dehumidifier},
     {"Main Water Valve", :valve},
     {"Vent Damper", :slider_only},
     {"Humidity Sensor", :humidity_sensor}
@@ -78,18 +78,24 @@ command = fn name, type, role, pipeline, metadata ->
 end
 
 create_zigbee_cells = fn appliance, profile ->
-  {active, inactive, state} =
+  switches =
     case profile do
-      :lock -> {"lock", "unlock", "lock status"}
-      :door -> {"open", "close", "door status"}
-      :valve -> {"open", "close", "position"}
-      _ -> {"on", "off", "power"}
+      :lock -> [{1, "lock", "unlock", "lock status"}]
+      :door -> [{1, "open", "close", "door status"}]
+      :valve -> [{1, "open", "close", "position"}]
+      :dehumidifier -> [
+        {1, "on", "off", "power"},
+        {2, "enable", "disable", "continuous mode"}
+      ]
+      profile when profile in [:slider_only, :humidity_sensor] -> []
+      _ -> [{1, "on", "off", "power"}]
     end
 
-  switch = %{cluster: 6, endpoint: 1}
   level = %{cluster: 8, endpoint: 1}
 
-  unless profile in [:slider_only, :humidity_sensor] do
+  for {endpoint, active, inactive, state} <- switches do
+    switch = %{cluster: 6, endpoint: endpoint}
+
     {:ok, _} =
       Homes.create_appliance_cell(appliance, %{type: "switch"}, [
         command.(active, "write", "activate", [["static", 0x01]], switch),
@@ -137,6 +143,15 @@ create_zigbee_cells = fn appliance, profile ->
         endpoint: 1,
         attribute: 0x0000,
         command: [["div", 100]]
+      })
+
+    {:ok, _} =
+      Homes.create_appliance_command(appliance, %{
+        name: "blank display",
+        command_type: "write",
+        cluster: 8,
+        endpoint: 1,
+        command: [["static", [0x00, [0, 0]]]]
       })
   end
 end
