@@ -42,7 +42,8 @@ rooms = [
     {"Wall Sconces", :slider}
   ]},
   {"Dawson's Office", [
-    {"Lights", :slider}
+    {"Lights", :slider},
+    {"Ceiling Fan", :fan_speed}
   ]},
   {"Foyer", [
     {"Front Door Deadbolt", :lock},
@@ -108,8 +109,13 @@ create_zigbee_cells = fn appliance, profile ->
       ])
   end
 
-  if profile in [:slider, :slider_only] do
-    {property, action} = if profile == :slider_only, do: {"position", 0x00}, else: {"brightness", 0x04}
+  if profile in [:slider, :slider_only, :fan_speed] do
+    {property, action} =
+      case profile do
+        :slider_only -> {"position", 0x00}
+        :fan_speed -> {"fan speed", 0x00}
+        :slider -> {"brightness", 0x04}
+      end
 
     {:ok, _} =
       Homes.create_appliance_cell(appliance, %{type: "slider"}, [
