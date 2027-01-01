@@ -187,7 +187,7 @@ Argus has two entry points for controlling devices. The web interface sends comm
 | Application startup and supervision | [Argus.Application](lib/argus/application.ex) |
 | Assistant behavior and the conversation loop | [Argus.Assistant](lib/argus/Assistant.ex) |
 | Ollama integration and tool execution | [LLM](lib/argus/assistant/llm.ex) and [Tools](lib/argus/assistant/tools.ex) |
-| Direct appliance controls | [SpaceLive](lib/argus_web/live/space_live.ex) and [ApplianceControls](lib/argus_web/live/appliance_controls.ex) |
+| Direct appliance controls | [SpaceLive](lib/argus_web/live/space_live.ex) and [ApplianceLive](lib/argus_web/live/appliance_live.ex) |
 | Device command processing | [CommandPipeline](lib/argus/device_communication/command_pipeline.ex) |
 | Physical device communication | [Device workers](lib/argus/device_communication/) and [Python scripts](assets/scripts/) |
 | Domain model and persistence | [Homes](lib/argus/homes.ex), [Chat](lib/argus/chat.ex), and [Repo](lib/argus/repo.ex) |
@@ -244,7 +244,7 @@ A write can be `dispatched`, `acknowledged`, `failed`, or `timed_out`. An acknow
 
 ### Inside the chandelier dimmer
 
-An appliance record specifies its protocol and UI type (`switch` or `switch_slider`). Its command records define `read`, `write`, or `lifecycle` operations. Each pipeline step receives the preceding result as its first argument.
+An appliance record specifies its protocol. Its cells determine which controls the Steward renders, and direct read and write commands appear independently. Command records define `read`, `write`, or `lifecycle` operations. Each pipeline step receives the preceding result as its first argument.
 
 Here is the example Zigbee brightness write for endpoint 1, cluster 8, expressed as the JSON stored in PostgreSQL.
 

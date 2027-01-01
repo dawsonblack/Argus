@@ -1,76 +1,133 @@
 defmodule Argus.DeviceCommunication.CommandPipeline do
   require Logger
 
-  def write_payload(appliance, command_name, command_type, user_input \\ nil)
-
-  def write_payload(%Argus.Homes.Appliance{protocol: "bluetooth"} = appliance, command_name, command_type, user_input) do
-    cmd = Argus.Homes.get_appliance_command_by_name_and_type(appliance, command_name, command_type)
-
-    %{
-      mac_address: appliance.mac_address,
-      uuid: cmd.uuid,
-      command:
-        cmd.command
-        |> Jason.decode!()
-        |> execute_pipeline(user_input)
-    }
+  def write_payload(appliance, command_name, command_type, user_input \\ nil) do
+    command = Argus.Homes.get_appliance_command_by_name_and_type(appliance, command_name, command_type)
+    write_command_payload(appliance, command, user_input)
   end
 
-  def write_payload(%Argus.Homes.Appliance{protocol: "zigbee"} = appliance, command_name, command_type, user_input) do
-    cmd = Argus.Homes.get_appliance_command_by_name_and_type(appliance, command_name, command_type)
-
-    %{
+  def write_command_payload(appliance, command, user_input \\ nil) do
+    payload = %{
       mac_address: appliance.mac_address,
-      cluster: cmd.cluster,
-      endpoint: cmd.endpoint,
-      command:
-        cmd.command
-        |> Jason.decode!()
-        |> execute_pipeline(user_input)
+      command: command.command |> Jason.decode!() |> execute_pipeline(user_input)
     }
+
+    case Map.get(appliance, :protocol) do
+      "bluetooth" -> Map.put(payload, :uuid, command.uuid)
+      "zigbee" -> Map.merge(payload, %{cluster: command.cluster, endpoint: command.endpoint})
+      _ -> payload
+    end
   end
 
-  def write_payload(appliance, command_name, command_type, user_input) do
-    cmd = Argus.Homes.get_appliance_command_by_name_and_type(appliance, command_name, command_type)
-
-    %{
-      mac_address: appliance.mac_address,
-      command:
-        cmd.command
-        |> Jason.decode!()
-        |> execute_pipeline(user_input)
-    }
+  def read_payload(%{protocol: protocol} = appliance, command_name)
+      when protocol in ["bluetooth", "zigbee"] do
+    command = Argus.Homes.get_appliance_command_by_name_and_type(appliance, command_name, "read")
+    read_command_payload(appliance, command)
   end
 
-  def read_payload(appliance, command_name)
+  def read_payload(appliance, _command_name), do: read_command_payload(appliance, nil)
 
-  def read_payload(%Argus.Homes.Appliance{protocol: "bluetooth"} = appliance, command_name) do
-    cmd = Argus.Homes.get_appliance_command_by_name_and_type(appliance, command_name, "read")
+  def read_command_payload(appliance, command) do
+    case Map.get(appliance, :protocol) do
+      "bluetooth" ->
+        %{mac_address: appliance.mac_address, uuid: command.uuid, command: "read"}
 
-    %{
-      mac_address: appliance.mac_address,
-      uuid: cmd.uuid,
-      command: "read"
-    }
+      "zigbee" ->
+        %{
+          mac_address: appliance.mac_address,
+          cluster: command.cluster,
+          endpoint: command.endpoint,
+          command_type: "read",
+          command: command.attribute
+        }
+
+      _ ->
+        %{mac_address: appliance.mac_address, command: "read"}
+    end
   end
 
-  def read_payload(%Argus.Homes.Appliance{protocol: "zigbee"} = appliance, command_name) do
-    cmd = Argus.Homes.get_appliance_command_by_name_and_type(appliance, command_name, "read")
-
-    %{
-      mac_address: appliance.mac_address,
-      cluster: cmd.cluster,
-      endpoint: cmd.endpoint,
-      command_type: "read",
-      command: cmd.attribute
-    }
+  def requires_value?(command) do
+    case decode_command_pipeline(command) do
+      {:ok, pipeline} -> not static_pipeline?(pipeline)
+      {:error, _} -> true
+    end
   end
 
-  def read_payload(appliance, _command_name) do
-    %{
-      mac_address: appliance.mac_address,
-      command: "read"
-    }
+  def validate_write_value(command, value) do
+    with {:ok, pipeline} <- decode_command_pipeline(command),
+         {:ok, value} <- validate_value_presence(pipeline, value),
+         :ok <- validate_numeric_bounds(pipeline, value) do
+      {:ok, value}
+    end
+  end
+
+  defp decode_command_pipeline(%Argus.Homes.ApplianceCommand{command: command}) do
+    case Jason.decode(command) do
+      {:ok, pipeline} when is_list(pipeline) -> {:ok, pipeline}
+      {:ok, _other} -> {:error, :invalid_command_pipeline}
+      {:error, reason} -> {:error, {:invalid_command_pipeline, reason}}
+    end
+  end
+
+  defp validate_value_presence(pipeline, value) do
+    if static_pipeline?(pipeline) do
+      if is_nil(value) do
+        {:ok, nil}
+      else
+        {:error, :value_provided_for_static_command}
+      end
+    else
+      if is_nil(value) do
+        {:error, :value_required}
+      else
+        {:ok, value}
+      end
+    end
+  end
+
+  defp static_pipeline?([["static" | _] | _]), do: true
+  defp static_pipeline?(_pipeline), do: false
+
+  # The current command-pipeline convention uses:
+  #   ["max", n] as a lower clamp
+  #   ["min", n] as an upper clamp
+  #
+  # Validate those bounds before execution so invalid values fail instead of
+  # being silently clamped.
+  defp validate_numeric_bounds(_pipeline, nil), do: :ok
+
+  defp validate_numeric_bounds(pipeline, value) do
+    lower_bound =
+      pipeline
+      |> bound_values("max")
+      |> Enum.max(fn -> nil end)
+
+    upper_bound =
+      pipeline
+      |> bound_values("min")
+      |> Enum.min(fn -> nil end)
+
+    cond do
+      (not is_nil(lower_bound) or not is_nil(upper_bound)) and not is_number(value) ->
+        {:error, :numeric_value_required}
+
+      not is_nil(lower_bound) and value < lower_bound ->
+        {:error, {:value_below_minimum, value, lower_bound}}
+
+      not is_nil(upper_bound) and value > upper_bound ->
+        {:error, {:value_above_maximum, value, upper_bound}}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp bound_values(pipeline, operation) do
+    pipeline
+    |> Enum.flat_map(fn
+      [^operation, bound] when is_number(bound) -> [bound]
+      _ -> []
+    end)
   end
 
   def interpret_read(%{state_update: %{"data" => data}}, command) do
@@ -80,7 +137,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
   def interpret_read(response, _command), do: response
 
   @doc "Interprets a device report using the appliance's configured read commands."
-  def read_updates(appliance, read_commands, state) do
+  def read_updates(appliance, read_commands, state, key \\ :name) do
     protocol = appliance.protocol
 
     case read_source(protocol, state) do
@@ -92,7 +149,7 @@ defmodule Argus.DeviceCommunication.CommandPipeline do
         |> Enum.reduce(%{}, fn command, properties ->
           case interpret_property(command, raw_value) do
             nil -> properties
-            value -> Map.put(properties, command.name, value)
+            value -> Map.put(properties, Map.fetch!(command, key), value)
           end
         end)
 

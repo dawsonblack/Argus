@@ -4,7 +4,6 @@ defmodule ArgusWeb.StewardInterfaceTest do
   alias Argus.Chat
   alias Argus.Homes
   alias Argus.DeviceCommunication.{CommandPipeline, ZigbeeWorker}
-  alias ArgusWeb.ApplianceControls
   alias ArgusWeb.StewardComponents
 
   test "home and space pages retain navigation and management actions", %{conn: conn} do
@@ -126,113 +125,171 @@ defmodule ArgusWeb.StewardInterfaceTest do
     assert render(view) =~ "42"
   end
 
-  test "power buttons dispatch on and off for both switch types", %{conn: conn} do
+  test "switch cells use command names and independently track reports and requests", %{conn: conn} do
     {:ok, home} = Homes.create_home(%{name: "Test residence", address: "Test address"})
     {:ok, space} = Homes.create_space(home, %{name: "Living room"})
-
-    appliances =
-      for type <- [:switch, :switch_slider] do
-        name = Atom.to_string(type)
-
-        {:ok, appliance} =
-          Homes.create_appliance(space, %{name: name, mac_address: name, protocol: "zigbee", type: type})
-
-        for power <- ["on", "off"] do
-          {:ok, _} =
-            Homes.create_appliance_command(appliance, %{
-              name: power,
-              command_type: "write",
-              command: [["static", power]],
-              cluster: 6,
-              endpoint: 1
-            })
-        end
-
-        :ok = Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(appliance.mac_address))
-        appliance
-      end
-
-    {:ok, view, _html} = live(conn, ~p"/homes/#{home.slug}/#{space.slug}")
-
-    for appliance <- appliances, power <- ["on", "off"] do
-      button = "#appliance-#{appliance.slug} button[phx-value-power='#{power}']"
-      view |> element(button) |> render_click(%{"value" => ""})
-
-      assert_receive {:send_command, %{mac_address: mac_address, command: ^power}}
-      assert mac_address == appliance.mac_address
-      assert has_element?(view, button <> ~s([aria-pressed="true"]))
-    end
-  end
-
-  test "Zigbee reads and reports update power across address casing", %{conn: conn} do
-    {:ok, home} = Homes.create_home(%{name: "Test residence", address: "Test address"})
-    {:ok, space} = Homes.create_space(home, %{name: "Kitchen"})
-    {:ok, appliance} = Homes.create_appliance(space, %{
-      name: "Coffee station light",
-      mac_address: "AA:BB:CC:DD:EE:FF:00:11",
-      protocol: "zigbee",
-      type: :switch
-    })
-
-    {:ok, _} = Homes.create_appliance_command(appliance, %{
-      name: "power",
-      command_type: "read",
-      endpoint: 1,
-      cluster: 6,
-      attribute: 0,
-      command: [["lookup", [[0, "off"], [1, "on"]]]]
-    })
-
-    for {name, command} <- [{"on", 1}, {"off", 0}] do
-      {:ok, _} = Homes.create_appliance_command(appliance, %{
-        name: name,
-        command_type: "write",
-        endpoint: 1,
-        cluster: 6,
-        command: [["static", command]]
+    {:ok, appliance} =
+      Homes.create_appliance(space, %{
+        name: "Fan",
+        mac_address: "AA:BB:CC:DD:EE:FF:00:11",
+        protocol: "zigbee"
       })
-    end
 
-    topic = CommandPipeline.appliance_topic(appliance.mac_address)
-    :ok = Phoenix.PubSub.subscribe(Argus.PubSub, topic)
+    first = switch_cell(appliance, 1, "on", "off", "power")
+    second = switch_cell(appliance, 2, "on", "off", "power")
+    lock = switch_cell(appliance, 3, "lock", "unlock", "lock status")
+
+    :ok = Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(appliance.mac_address))
     {:ok, view, html} = live(conn, ~p"/homes/#{home.slug}/#{space.slug}")
     assert html =~ "Unknown"
 
-    assert_receive {:send_command, %{command_type: "read", command: 0, endpoint: 1, cluster: 6, mac_address: address}}
-    assert address == appliance.mac_address
+    for endpoint <- [1, 2, 3] do
+      assert_receive {:send_command, %{command_type: "read", command: 0, endpoint: ^endpoint, cluster: 6}}
+    end
 
-    state = %{
-      "mac_address" => String.downcase(address),
-      "endpoint" => 1,
-      "cluster" => 6,
-      "data" => %{"attribute" => 0, "value" => 0}
-    }
+    first_on = "#switch-cell-#{first.id} button[phx-value-role='activate']"
+    second_on = "#switch-cell-#{second.id} button[phx-value-role='activate']"
 
-    assert render_after_zigbee_report(view, state) =~ "Last reported: Off"
+    view |> element(second_on) |> render_click()
+    assert_receive {:send_command, %{endpoint: 2, cluster: 6, command: 1}}
+    assert has_element?(view, second_on <> ~s([aria-pressed="true"]))
+    assert has_element?(view, first_on <> ~s([aria-pressed="false"]))
+    refute has_element?(view, "#switch-cell-#{second.id}.cell-active")
 
-    view |> element("#appliance-#{appliance.slug} button[phx-value-power='on']") |> render_click()
-    assert render(view) =~ "On requested"
+    render_after_zigbee_report(view, report(appliance, 1, 6, 1))
+    assert has_element?(view, first_on <> ~s([aria-pressed="true"]))
+    assert has_element?(view, "#switch-cell-#{second.id} .state-pending", "On requested")
 
-    assert render_after_zigbee_report(view, state) =~ "On requested"
+    render_after_zigbee_report(view, report(appliance, 2, 6, 0))
+    assert has_element?(view, "#switch-cell-#{second.id} .state-pending", "On requested")
 
-    state = put_in(state, ["data", "value"], 1)
-    html = render_after_zigbee_report(view, state)
-    assert html =~ "Last reported: On"
-    refute html =~ "On requested"
+    render_after_zigbee_report(view, report(appliance, 2, 6, 1))
+    refute has_element?(view, "#switch-cell-#{second.id} .state-pending")
+    assert has_element?(view, "#switch-cell-#{first.id}.cell-active")
+    assert has_element?(view, "#switch-cell-#{second.id}.cell-active")
+
+    # An earlier matching report must not acknowledge a new request.
+    view |> element(second_on) |> render_click()
+    assert_receive {:send_command, %{endpoint: 2, cluster: 6, command: 1}}
+    assert has_element?(view, "#switch-cell-#{second.id} .state-pending", "On requested")
+
+    render_after_zigbee_report(view, report(appliance, 1, 6, 1))
+    assert has_element?(view, "#switch-cell-#{second.id} .state-pending", "On requested")
+
+    # A fresh report confirms it even when the value has not changed.
+    render_after_zigbee_report(view, report(appliance, 2, 6, 1))
+    refute has_element?(view, "#switch-cell-#{second.id} .state-pending")
+
+    render_after_zigbee_report(view, report(appliance, 3, 6, 0))
+    assert has_element?(view, "#switch-cell-#{lock.id} .control-caption", "Last reported: Unlock")
+
+    view
+    |> element("#switch-cell-#{lock.id} button[phx-value-role='activate']", "Lock")
+    |> render_click()
+
+    assert_receive {:send_command, %{endpoint: 3, cluster: 6, command: 1}}
   end
 
-  test "power component does not display unknown as off or a request as confirmed" do
-    appliance = %{name: "Lamp", protocol: "zigbee", type: :switch, appliance_commands: [%{name: "on", command_type: "write"}, %{name: "off", command_type: "write"}]}
-    attrs = %{appliance: appliance, power: nil, requested_power: nil, myself: %Phoenix.LiveComponent.CID{cid: 1}}
-    html = render_component(&ApplianceControls.power_controls/1, attrs)
-    assert html =~ "Unknown"
-    refute html =~ "aria-pressed=\"true\""
-    html = render_component(&ApplianceControls.power_controls/1, %{attrs | power: "off", requested_power: "on"})
-    assert html =~ "On requested"
-    assert html =~ "Last reported: Off"
-    refute ApplianceControls.has_command?([%{name: "on", command_type: "read"}], "on")
+  test "slider and direct commands render independently of appliance type", %{conn: conn} do
+    {:ok, home} = Homes.create_home(%{name: "Test residence", address: "Test address"})
+    {:ok, space} = Homes.create_space(home, %{name: "Kitchen"})
+    {:ok, appliance} =
+      Homes.create_appliance(space, %{
+        name: "Fan",
+        mac_address: "AA:BB:CC:DD:EE:FF:00:12",
+        protocol: "zigbee",
+        type: :switch
+      })
+
+    {:ok, slider} =
+      Homes.create_appliance_cell(appliance, %{type: "slider"}, [
+        %{name: "fan speed", role: "value", command_type: "read", endpoint: 1, cluster: 8, attribute: 0, command: []},
+        %{name: "fan speed", role: "set_value", command_type: "write", endpoint: 1, cluster: 8, command: [["list"]]}
+      ])
+
+    {:ok, temperature} =
+      Homes.create_appliance_command(appliance, %{
+        name: "temperature", command_type: "read", cluster: 1026, endpoint: 1, attribute: 0,
+        command: [["div", 100]]
+      })
+
+    {:ok, reset} =
+      Homes.create_appliance_command(appliance, %{
+        name: "reset", command_type: "write", endpoint: 1, cluster: 5, command: [["static", 9]]
+      })
+
+    {:ok, target} =
+      Homes.create_appliance_command(appliance, %{
+        name: "target", command_type: "write", endpoint: 1, cluster: 5,
+        command: [["max", 0], ["min", 100], ["list"]]
+      })
+
+    {:ok, lifecycle} =
+      Homes.create_appliance_command(appliance, %{
+        name: "handshake", command_type: "lifecycle", endpoint: 1, cluster: 5, command: [["static", 0]]
+      })
+
+    :ok = Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(appliance.mac_address))
+    {:ok, view, _html} = live(conn, ~p"/homes/#{home.slug}/#{space.slug}")
+
+    assert has_element?(view, "#slider-cell-#{slider.id}", "Fan speed")
+    refute has_element?(view, ".power-options")
+    refute has_element?(view, "#direct-command-#{lifecycle.id}")
+    assert_receive {:send_command, %{command_type: "read", cluster: 8}}
+    assert_receive {:send_command, %{command_type: "read", cluster: 1026}}
+
+    increase = "#slider-cell-#{slider.id} button[phx-value-direction='up']"
+    assert has_element?(view, increase <> "[disabled]")
+
+    render_after_zigbee_report(view, report(appliance, 1, 8, 50))
+    render_after_zigbee_report(view, report(appliance, 1, 1026, 2200))
+    assert has_element?(view, "#slider-cell-#{slider.id} .volume-heading strong", "50%")
+    assert has_element?(view, "#direct-command-#{temperature.id} strong", "22")
+
+    view |> element(increase) |> render_click()
+    assert_receive {:send_command, %{cluster: 8, command: [55]}}
+    assert has_element?(view, "#slider-cell-#{slider.id} .control-caption", "Requested")
+
+    render_after_zigbee_report(view, report(appliance, 1, 8, 55))
+    assert has_element?(view, "#slider-cell-#{slider.id} .volume-heading strong", "55%")
+    refute has_element?(view, "#slider-cell-#{slider.id} .control-caption", "Requested")
+
+    view |> element("#direct-command-#{temperature.id} button") |> render_click()
+    assert_receive {:send_command, %{command_type: "read", cluster: 1026}}
+
+    view |> form("#direct-command-#{reset.id} form") |> render_submit()
+    assert_receive {:send_command, %{cluster: 5, command: 9}}
+
+    view |> form("#direct-command-#{target.id} form", %{"value" => "invalid"}) |> render_submit()
+    assert has_element?(view, "[role='status']", "Could not send Target")
+    refute_receive {:send_command, %{cluster: 5}}
+
+    view |> form("#direct-command-#{target.id} form", %{"value" => "42"}) |> render_submit()
+    assert_receive {:send_command, %{cluster: 5, command: [42]}}
     assert StewardComponents.space_icon("Living room") == "sofa"
   end
+
+  defp switch_cell(appliance, endpoint, activate, deactivate, state) do
+    {:ok, cell} =
+      Homes.create_appliance_cell(appliance, %{type: "switch"}, [
+        %{name: activate, role: "activate", command_type: "write", endpoint: endpoint, cluster: 6, command: [["static", 1]]},
+        %{name: deactivate, role: "deactivate", command_type: "write", endpoint: endpoint, cluster: 6, command: [["static", 0]]},
+        %{name: state, role: "activation_state", command_type: "read", endpoint: endpoint, cluster: 6,
+          attribute: 0, command: [["lookup", [[0, deactivate], [1, activate]]]]}
+      ])
+
+    cell
+  end
+
+  defp report(appliance, endpoint, cluster, value) do
+    %{
+      "mac_address" => String.downcase(appliance.mac_address),
+      "endpoint" => endpoint,
+      "cluster" => cluster,
+      "data" => %{"attribute" => 0, "value" => value}
+    }
+  end
+
   defp render_after_zigbee_report(view, report) do
     ZigbeeWorker.handle_daemon_info(%{"state_update" => report}, %{})
     # SpaceLive queues a separate component update when it receives a report.

@@ -638,7 +638,7 @@ button,select,input,textarea {
   margin-top: 45px;
 }
 
-/* Appliances: visible, honest state with explicit on/off commands. */
+/* Appliances: visible, honest state with cell and direct command controls. */
 
 .appliance-card {
   border: 1px solid var(--border);
@@ -648,7 +648,7 @@ button,select,input,textarea {
   min-width: 0;
 }
 
-.appliance-card.appliance-on {
+.appliance-card:has(.cell-active) {
   border-color: #6d614b;
 }
 
@@ -675,7 +675,7 @@ button,select,input,textarea {
   height: 24px;
 }
 
-.device-icon.device-active {
+.appliance-card:has(.cell-active) .device-icon {
   color: var(--gold);
   background: #c5a47712;
   border-color: #c5a47732;
@@ -744,6 +744,24 @@ button,select,input,textarea {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.direct-command-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.direct-command-form input[type="text"] {
+  min-width: 0;
+  flex: 1;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--canvas);
+  color: var(--text);
 }
 
 .control-title {
