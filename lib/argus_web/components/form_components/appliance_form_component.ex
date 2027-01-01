@@ -38,7 +38,6 @@ end
           <.input field={@form[:name]} type="text" label="Name" />
           <.input field={@form[:mac_address]} type="text" label="MAC address" />
           <.input field={@form[:protocol]} type="select" label="Communication protocol" options={[{"Bluetooth", "bluetooth"}, {"Zigbee", "zigbee"}]} prompt="Choose a protocol" />
-          <.input field={@form[:type]} type="select" label="Control type" options={[{"Power switch", "switch"}, {"Power and volume", "switch_slider"}]} />
           <div class="form-actions">
             <button type="button" phx-click="cancel" phx-target={@myself} class="cancel">Cancel</button>
             <button type="submit" class="save">Save</button>

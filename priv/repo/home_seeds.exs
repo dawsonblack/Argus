@@ -23,24 +23,22 @@ living_room = Homes.get_space_by_slug(home, "living-room")
 dining_room = Homes.get_space_by_slug(home, "dining-room")
 
 #CHANGEME depending on whether you are using the mac or windows
-Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "E0:E2:E6:6D:A8:CA", protocol: "bluetooth", type: :switch_slider}) #windows
-#Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "BA38DF23-BA87-3204-BF7C-F63DCFDBBB1F", protocol: "bluetooth", type: :switch_slider}) #mac
+Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "E0:E2:E6:6D:A8:CA", protocol: "bluetooth"}) #windows
+#Homes.create_appliance(bedroom, %{name: "Noise Maker", mac_address: "BA38DF23-BA87-3204-BF7C-F63DCFDBBB1F", protocol: "bluetooth"}) #mac
 
-Homes.create_appliance(kitchen, %{name: "Coffee Station Light", mac_address: "A4:C1:38:1E:8F:15:31:64", protocol: "zigbee", type: :switch})
-Homes.create_appliance(kitchen, %{name: "Kitchen Island Lights", mac_address: "A4:C1:38:50:45:C3:24:77", protocol: "zigbee", type: :switch})
+Homes.create_appliance(kitchen, %{name: "Coffee Station Light", mac_address: "A4:C1:38:1E:8F:15:31:64", protocol: "zigbee"})
+Homes.create_appliance(kitchen, %{name: "Kitchen Island Lights", mac_address: "A4:C1:38:50:45:C3:24:77", protocol: "zigbee"})
 
 Homes.create_appliance(living_room, %{
   name: "Chandelier Light",
   mac_address: "04:CD:15:FF:FE:7B:F0:C8",
-  protocol: "zigbee",
-  type: :switch_slider
+  protocol: "zigbee"
 })
 
 Homes.create_appliance(dining_room, %{
   name: "Ceiling Lights",
   mac_address: "04:CD:15:FF:FE:CF:39:5C",
-  protocol: "zigbee",
-  type: :switch_slider
+  protocol: "zigbee"
 })
 
 noise_maker = Homes.get_appliance_by_slug(bedroom, "noise-maker")

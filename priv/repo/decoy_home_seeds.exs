@@ -184,8 +184,7 @@ end
         Homes.create_appliance(space, %{
           name: name,
           mac_address: mac_address,
-          protocol: if(bluetooth?, do: "bluetooth", else: "zigbee"),
-          type: if(profile in [:slider, :bluetooth_slider], do: :switch_slider, else: :switch)
+          protocol: if(bluetooth?, do: "bluetooth", else: "zigbee")
         })
 
       if bluetooth? do

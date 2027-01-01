@@ -205,15 +205,14 @@ defmodule ArgusWeb.StewardInterfaceTest do
     assert has_element?(view, "#switch-cell-#{lock.id}.cell-active")
   end
 
-  test "slider and direct commands render independently of appliance type", %{conn: conn} do
+  test "slider-only appliances render with direct commands", %{conn: conn} do
     {:ok, home} = Homes.create_home(%{name: "Test residence", address: "Test address"})
     {:ok, space} = Homes.create_space(home, %{name: "Kitchen"})
     {:ok, appliance} =
       Homes.create_appliance(space, %{
         name: "Fan",
         mac_address: "AA:BB:CC:DD:EE:FF:00:12",
-        protocol: "zigbee",
-        type: :switch
+        protocol: "zigbee"
       })
 
     {:ok, slider} =

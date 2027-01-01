@@ -3,7 +3,7 @@ defmodule ArgusWeb.StewardComponentsApplianceIconTest do
 
   alias ArgusWeb.StewardComponents
 
-  test "appliance icons are chosen by name, independent of control type" do
+  test "appliance icons are chosen by name" do
     for {name, expected} <- [
           {"Kitchen Light", "light"},
           {"Bedside Lamp", "light"},
@@ -33,11 +33,8 @@ defmodule ArgusWeb.StewardComponentsApplianceIconTest do
           {"Espresso Machine", "power"},
           {"Blackout Blinds", "power"},
           {"Temperature Sensor", "power"}
-        ],
-        type <- [:switch, :switch_slider] do
-      assert StewardComponents.appliance_icon(%{name: name, type: type}) == expected,
-             inspect({name, type})
-      assert StewardComponents.appliance_icon(%{name: name}) == expected
+        ] do
+      assert StewardComponents.appliance_icon(%{name: name}) == expected, name
     end
   end
 

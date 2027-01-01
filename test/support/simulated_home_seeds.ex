@@ -190,8 +190,7 @@ defmodule Argus.LimitCaseSimulatedHomeSeeds do
         Homes.create_appliance(parent, %{
           name: name,
           mac_address: "simulated-#{index}",
-          protocol: protocol(profile),
-          type: appliance_type(profile)
+          protocol: protocol(profile)
         })
 
       add_commands(appliance, profile)
@@ -202,22 +201,6 @@ defmodule Argus.LimitCaseSimulatedHomeSeeds do
 
   defp protocol(profile) when profile in [:noise_maker, :bedjet], do: "bluetooth"
   defp protocol(_profile), do: "zigbee"
-
-  # The type is for the current UI; complex devices use existing placeholders.
-  defp appliance_type(profile)
-       when profile in [
-              :brightness,
-              :color,
-              :speed,
-              :volume,
-              :blinds,
-              :screen,
-              :noise_maker,
-              :bedjet
-            ],
-       do: :switch_slider
-
-  defp appliance_type(_profile), do: :switch
 
   defp command(appliance, name, type, pipeline, metadata) do
     {:ok, _} =
