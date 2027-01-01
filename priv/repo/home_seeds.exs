@@ -1,10 +1,13 @@
 # Script for populating the database. You can run it as:
-# mix run priv/repo/home_seeds.exs
+# mix run --no-start priv/repo/home_seeds.exs
 
 alias Argus.Homes
 alias Argus.Repo
 
-Repo.query!("TRUNCATE TABLE homes, spaces, appliances, appliance_commands RESTART IDENTITY CASCADE")
+Application.put_env(:argus, :start_device_workers, false)
+{:ok, _} = Application.ensure_all_started(:argus)
+
+Repo.query!("TRUNCATE TABLE homes, spaces, appliances, appliance_cells, appliance_commands RESTART IDENTITY CASCADE")
 
 Homes.create_home(%{name: "House", address: "shouldn't put the new address on github"})
 
@@ -46,110 +49,117 @@ island_lights = Homes.get_appliance_by_slug(kitchen, "kitchen-island-lights")
 chandelier_light = Homes.get_appliance_by_slug(living_room, "chandelier-light")
 dining_room_light = Homes.get_appliance_by_slug(dining_room, "ceiling-lights")
 
-Homes.create_appliance_command(noise_maker,
-      %{name: "handshake",
-      command_type: "lifecycle",
-      uuid: "90759319-1668-44da-9ef3-492d593bd1e5",
-      command: [["static", [0x06, 0xE0, 0xE2, 0xE6, 0x6D, 0xA8, 0xC8, 0xFF, 0xFF]]]})
+{:ok, _} =
+  Homes.create_appliance_command(noise_maker, %{
+    name: "handshake",
+    command_type: "lifecycle",
+    uuid: "90759319-1668-44da-9ef3-492d593bd1e5",
+    command: [["static", [0x06, 0xE0, 0xE2, 0xE6, 0x6D, 0xA8, 0xC8, 0xFF, 0xFF]]]
+  })
 
-Homes.create_appliance_command(noise_maker,
-      %{name: "on",
+{:ok, _} =
+  Homes.create_appliance_cell(noise_maker, %{type: "switch"}, [
+    %{
+      name: "on",
       command_type: "write",
+      role: "activate",
       uuid: "90759319-1668-44da-9ef3-492d593bd1e5",
-      command: [["static", [0x02, 0x01]]]})
-
-Homes.create_appliance_command(noise_maker,
-      %{name: "off",
+      command: [["static", [0x02, 0x01]]]
+    },
+    %{
+      name: "off",
       command_type: "write",
+      role: "deactivate",
       uuid: "90759319-1668-44da-9ef3-492d593bd1e5",
-      command: [["static", [0x02, 0x00]]]})
-
-Homes.create_appliance_command(noise_maker,
-      %{name: "volume",
-      command_type: "write",
-      uuid: "90759319-1668-44da-9ef3-492d593bd1e5",
-      command: [["min", 100],
-                ["max", 10],
-                ["reverse", 0x01]]})
-
-Homes.create_appliance_command(noise_maker,
-      %{name: "power",
+      command: [["static", [0x02, 0x00]]]
+    },
+    %{
+      name: "power",
       command_type: "read",
+      role: "activation_state",
       uuid: "80c37f00-cc16-11e4-8830-0800200c9a66",
-      command: [["charat", 3],
-                ["int", 10],
-                ["eq", 1],
-                ["ifelse", "on", "off"]]})
+      command: [["charat", 3], ["int", 10], ["eq", 1], ["ifelse", "on", "off"]]
+    }
+  ])
 
-Homes.create_appliance_command(noise_maker,
-      %{name: "volume",
+{:ok, _} =
+  Homes.create_appliance_cell(noise_maker, %{type: "slider"}, [
+    %{
+      name: "volume",
+      command_type: "write",
+      role: "set_value",
+      uuid: "90759319-1668-44da-9ef3-492d593bd1e5",
+      command: [["min", 100], ["max", 10], ["reverse", 0x01]]
+    },
+    %{
+      name: "volume",
       command_type: "read",
+      role: "value",
       uuid: "80c37f00-cc16-11e4-8830-0800200c9a66",
-      command: [["substr", 0, 2],
-                ["int", 16]]})
-
-
+      command: [["substr", 0, 2], ["int", 16]]
+    }
+  ])
 
 for light <- [coffee_station_light, island_lights, chandelier_light, dining_room_light] do
-  Homes.create_appliance_command(light,
-      %{name: "on",
-      command_type: "write",
-      cluster: 6,
-      endpoint: 1,
-      command: [["static", 0x01]]})
-
-  Homes.create_appliance_command(light,
-      %{name: "off",
-      command_type: "write",
-      cluster: 6,
-      endpoint: 1,
-      command: [["static", 0x00]]})
-
-  Homes.create_appliance_command(light,
-      %{name: "toggle",
-      command_type: "write",
-      cluster: 6,
-      endpoint: 1,
-      command: [["static", 0x02]]})
-
-  Homes.create_appliance_command(light,
-      %{name: "power",
-      command_type: "read",
-      cluster: 6,
-      endpoint: 1,
-      attribute: 0x0000,
-      command: [["lookup", [[0, "off"], [1, "on"], [false, "off"], [true, "on"]]]]})
+  {:ok, _} =
+    Homes.create_appliance_cell(light, %{type: "switch"}, [
+      %{
+        name: "on",
+        command_type: "write",
+        role: "activate",
+        cluster: 6,
+        endpoint: 1,
+        command: [["static", 0x01]]
+      },
+      %{
+        name: "off",
+        command_type: "write",
+        role: "deactivate",
+        cluster: 6,
+        endpoint: 1,
+        command: [["static", 0x00]]
+      },
+      %{
+        name: "power",
+        command_type: "read",
+        role: "activation_state",
+        cluster: 6,
+        endpoint: 1,
+        attribute: 0x0000,
+        command: [["lookup", [[0, "off"], [1, "on"], [false, "off"], [true, "on"]]]]
+      }
+    ])
 end
 
 for light <- [chandelier_light, dining_room_light] do
-      Homes.create_appliance_command(light, %{
-      name: "brightness",
-      command_type: "read",
-      cluster: 8,
-      endpoint: 1,
-      attribute: 0x0000,
-      command: [
-      ["mul", 100],
-      ["add", 127],
-      ["div", 254]
-      ]
-      })
-
-      Homes.create_appliance_command(light, %{
-      name: "brightness",
-      command_type: "write",
-      cluster: 8,
-      endpoint: 1,
-      command: [
-      ["max", 0],
-      ["min", 100],
-      ["mul", 254],
-      ["add", 50],
-      ["div", 100],
-      ["list", 0],
-      ["prepend", [0x04]]
-      ]
-      })
+  {:ok, _} =
+    Homes.create_appliance_cell(light, %{type: "slider"}, [
+      %{
+        name: "brightness",
+        command_type: "read",
+        role: "value",
+        cluster: 8,
+        endpoint: 1,
+        attribute: 0x0000,
+        command: [["mul", 100], ["add", 127], ["div", 254]]
+      },
+      %{
+        name: "brightness",
+        command_type: "write",
+        role: "set_value",
+        cluster: 8,
+        endpoint: 1,
+        command: [
+          ["max", 0],
+          ["min", 100],
+          ["mul", 254],
+          ["add", 50],
+          ["div", 100],
+          ["list", 0],
+          ["prepend", [0x04]]
+        ]
+      }
+    ])
 end
 
 # If you need to reset the database THIS RESETS EVERYTHING ALL MESSAGES AND APPLIANCES AND HOMES:

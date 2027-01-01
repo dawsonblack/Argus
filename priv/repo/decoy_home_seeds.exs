@@ -1,7 +1,7 @@
 # Run with:
 # mix run --no-start priv/repo/decoy_home_seeds.exs
 #
-# WARNING: Replaces all existing homes, spaces, appliances, and commands.
+# WARNING: Replaces all existing homes, spaces, appliances, cells, and commands.
 # All device addresses and Bluetooth UUIDs below are synthetic.
 # Devices will not report actual states without simulated responses.
 
@@ -45,12 +45,12 @@ rooms = [
     {"Lights", :slider}
   ]},
   {"Foyer", [
-    {"Front Door Deadbolt", :switch},
+    {"Front Door Deadbolt", :lock},
     {"Chandelier", :switch}
   ]},
   {"Garage", [
-    {"Dawson's Door", :switch},
-    {"Mel's Door", :switch},
+    {"Dawson's Door", :door},
+    {"Mel's Door", :door},
     {"Light", :switch}
   ]},
   {"Gym", [
@@ -67,125 +67,87 @@ rooms = [
   ]}
 ]
 
-create_command = fn appliance, name, type, pipeline, metadata ->
+command = fn name, type, role, pipeline, metadata ->
+  Map.merge(%{name: name, command_type: type, role: role, command: pipeline}, metadata)
+end
+
+create_zigbee_cells = fn appliance, profile ->
+  {active, inactive, state} =
+    case profile do
+      :lock -> {"lock", "unlock", "lock status"}
+      :door -> {"open", "close", "door status"}
+      _ -> {"on", "off", "power"}
+    end
+
+  switch = %{cluster: 6, endpoint: 1}
+  level = %{cluster: 8, endpoint: 1}
+
   {:ok, _} =
-    Homes.create_appliance_command(
-      appliance,
-      Map.merge(
-        %{
-          name: name,
-          command_type: type,
-          command: pipeline
-        },
-        metadata
+    Homes.create_appliance_cell(appliance, %{type: "switch"}, [
+      command.(active, "write", "activate", [["static", 0x01]], switch),
+      command.(inactive, "write", "deactivate", [["static", 0x00]], switch),
+      command.(
+        state, "read", "activation_state",
+        [["lookup", [[0, inactive], [1, active], [false, inactive], [true, active]]]],
+        Map.put(switch, :attribute, 0x0000)
       )
-    )
-end
+    ])
 
-create_zigbee_commands = fn appliance, slider? ->
-  # All simulated switches use on/off for compatibility
-  # with the current appliance UI, including doors and locks.
-  for {name, value} <- [
-    {"on", 0x01},
-    {"off", 0x00},
-    {"toggle", 0x02}
-  ] do
-    create_command.(
-      appliance, name, "write",
-      [["static", value]],
-      %{cluster: 6, endpoint: 1}
-    )
-  end
-
-  create_command.(
-    appliance, "power", "read",
-    [["lookup", [
-      [0, "off"],
-      [1, "on"],
-      [false, "off"],
-      [true, "on"]
-    ]]],
-    %{cluster: 6, endpoint: 1, attribute: 0x0000}
-  )
-
-  if slider? do
-    create_command.(
-      appliance, "brightness", "read",
-      [
-        ["mul", 100],
-        ["add", 127],
-        ["div", 254]
-      ],
-      %{cluster: 8, endpoint: 1, attribute: 0x0000}
-    )
-
-    create_command.(
-      appliance, "brightness", "write",
-      [
-        ["max", 0],
-        ["min", 100],
-        ["mul", 254],
-        ["add", 50],
-        ["div", 100],
-        ["list", 0],
-        ["prepend", [0x04]]
-      ],
-      %{cluster: 8, endpoint: 1}
-    )
+  if profile == :slider do
+    {:ok, _} =
+      Homes.create_appliance_cell(appliance, %{type: "slider"}, [
+        command.(
+          "brightness", "read", "value",
+          [["mul", 100], ["add", 127], ["div", 254]],
+          Map.put(level, :attribute, 0x0000)
+        ),
+        command.(
+          "brightness", "write", "set_value",
+          [
+            ["max", 0],
+            ["min", 100],
+            ["mul", 254],
+            ["add", 50],
+            ["div", 100],
+            ["list", 0],
+            ["prepend", [0x04]]
+          ],
+          level
+        )
+      ])
   end
 end
 
-create_bluetooth_commands = fn appliance ->
+create_bluetooth_cells = fn appliance ->
   write_uuid = %{uuid: "00000000-0000-4000-8000-000000000001"}
   read_uuid = %{uuid: "00000000-0000-4000-8000-000000000002"}
 
-  create_command.(
-    appliance, "on", "write",
-    [["static", [0x02, 0x01]]],
-    write_uuid
-  )
+  {:ok, _} =
+    Homes.create_appliance_cell(appliance, %{type: "switch"}, [
+      command.("on", "write", "activate", [["static", [0x02, 0x01]]], write_uuid),
+      command.("off", "write", "deactivate", [["static", [0x02, 0x00]]], write_uuid),
+      command.(
+        "power", "read", "activation_state",
+        [["charat", 3], ["int", 10], ["eq", 1], ["ifelse", "on", "off"]],
+        read_uuid
+      )
+    ])
 
-  create_command.(
-    appliance, "off", "write",
-    [["static", [0x02, 0x00]]],
-    write_uuid
-  )
-
-  create_command.(
-    appliance, "volume", "write",
-    [
-      ["max", 0],
-      ["min", 100],
-      ["reverse", 0x01]
-    ],
-    write_uuid
-  )
-
-  create_command.(
-    appliance, "power", "read",
-    [
-      ["charat", 3],
-      ["int", 10],
-      ["eq", 1],
-      ["ifelse", "on", "off"]
-    ],
-    read_uuid
-  )
-
-  create_command.(
-    appliance, "volume", "read",
-    [
-      ["substr", 0, 2],
-      ["int", 16]
-    ],
-    read_uuid
-  )
+  {:ok, _} =
+    Homes.create_appliance_cell(appliance, %{type: "slider"}, [
+      command.(
+        "volume", "write", "set_value",
+        [["max", 0], ["min", 100], ["reverse", 0x01]],
+        write_uuid
+      ),
+      command.("volume", "read", "value", [["substr", 0, 2], ["int", 16]], read_uuid)
+    ])
 end
 
 {:ok, :ok} =
   Repo.transaction(fn ->
     Repo.query!("""
-    TRUNCATE TABLE homes, spaces, appliances, appliance_commands
+    TRUNCATE TABLE homes, spaces, appliances, appliance_cells, appliance_commands
     RESTART IDENTITY CASCADE
     """)
 
@@ -223,13 +185,13 @@ end
           name: name,
           mac_address: mac_address,
           protocol: if(bluetooth?, do: "bluetooth", else: "zigbee"),
-          type: if(profile == :switch, do: :switch, else: :switch_slider)
+          type: if(profile in [:slider, :bluetooth_slider], do: :switch_slider, else: :switch)
         })
 
       if bluetooth? do
-        create_bluetooth_commands.(appliance)
+        create_bluetooth_cells.(appliance)
       else
-        create_zigbee_commands.(appliance, profile == :slider)
+        create_zigbee_cells.(appliance, profile)
       end
     end
 

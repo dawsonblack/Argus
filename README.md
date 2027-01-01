@@ -76,7 +76,7 @@ mix run --no-start priv/repo/decoy_home_seeds.exs
 mix phx.server
 ```
 
-The decoy script uses synthetic device addresses. Both home seed scripts currently register direct commands, not cells. They can populate the dashboard and assistant directory, but do not demonstrate the cell controls until their command definitions are converted. Decoy appliances cannot report real device states.
+The decoy script uses synthetic device addresses and creates switch and slider cells, including lock and door switches with device-specific labels. Decoy appliances cannot report real device states without simulated responses.
 
 ### 3. Enable the local assistant
 
