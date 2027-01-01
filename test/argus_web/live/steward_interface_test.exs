@@ -150,11 +150,17 @@ defmodule ArgusWeb.StewardInterfaceTest do
     first_on = "#switch-cell-#{first.id} button[phx-value-role='activate']"
     second_on = "#switch-cell-#{second.id} button[phx-value-role='activate']"
 
+    card = "#appliance-#{appliance.slug}"
+    assert has_element?(view, card <> " .device-icon-idle use[href='/images/argus-icons.svg#fan']")
+    assert has_element?(view, card <> " .device-icon-active use[href='/images/argus-icons.svg#fan-active']")
+    refute has_element?(view, card <> " .cell-active")
+
     view |> element(second_on) |> render_click()
     assert_receive {:send_command, %{endpoint: 2, cluster: 6, command: 1}}
     assert has_element?(view, second_on <> ~s([aria-pressed="true"]))
     assert has_element?(view, first_on <> ~s([aria-pressed="false"]))
     refute has_element?(view, "#switch-cell-#{second.id}.cell-active")
+    refute has_element?(view, card <> " .cell-active")
 
     render_after_zigbee_report(view, report(appliance, 1, 6, 1))
     assert has_element?(view, first_on <> ~s([aria-pressed="true"]))
@@ -188,6 +194,15 @@ defmodule ArgusWeb.StewardInterfaceTest do
     |> render_click()
 
     assert_receive {:send_command, %{endpoint: 3, cluster: 6, command: 1}}
+
+    # Pending requests do not keep the appliance icon active after both switches turn off.
+    render_after_zigbee_report(view, report(appliance, 1, 6, 0))
+    assert has_element?(view, card <> " .cell-active")
+    render_after_zigbee_report(view, report(appliance, 2, 6, 0))
+    refute has_element?(view, card <> " .cell-active")
+
+    render_after_zigbee_report(view, report(appliance, 3, 6, 1))
+    assert has_element?(view, "#switch-cell-#{lock.id}.cell-active")
   end
 
   test "slider and direct commands render independently of appliance type", %{conn: conn} do

@@ -87,12 +87,15 @@ defmodule ArgusWeb.ApplianceLive do
       |> Enum.filter(&(is_nil(&1.appliance_cell_id) and &1.command_type in ["read", "write"]))
       |> Enum.sort_by(& &1.id)
 
-    assigns = assign(assigns, cells: cells, direct: direct)
+    assigns = assign(assigns, cells: cells, direct: direct, icon: appliance_icon(appliance))
 
     ~H"""
     <article id={"appliance-#{@appliance.slug}"} class="appliance-card">
       <div class="appliance-top">
-        <div class="device-icon"><.glyph name={appliance_icon(@appliance)}/></div>
+        <div class="device-icon" data-icon={@icon}>
+          <.glyph name={if @icon == "audio", do: "audio-idle", else: @icon} class="device-icon-idle"/>
+          <.glyph name={"#{@icon}-active"} class="device-icon-active"/>
+        </div>
         <div class="device-heading">
           <h3>{@appliance.name}</h3><p>{Controls.protocol_label(@appliance.protocol)}</p>
         </div>
