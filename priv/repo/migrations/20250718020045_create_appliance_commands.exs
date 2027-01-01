@@ -5,6 +5,7 @@ defmodule Argus.Repo.Migrations.CreateApplianceCommands do
     create table(:appliance_commands) do
       add :name, :string, null: false
       add :command_type, :string, null: false
+      add :role, :string
       add :command, :string, null: false
       add :uuid, :string
       add :cluster, :integer

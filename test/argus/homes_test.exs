@@ -186,6 +186,19 @@ defmodule Argus.HomesTest do
       assert appliance_command.name == "appliance command name"
       assert appliance_command.command == Jason.encode!(["static", [1]])
       assert appliance_command.appliance_id == appliance.id
+      assert is_nil(appliance_command.role)
+    end
+
+    test "create an appliance command with an unconstrained role" do
+      {:ok, home} = Homes.create_home(%{name: "home", address: "address"})
+      {:ok, appliance} = Homes.create_appliance(home, %{name: "appliance", mac_address: "mac", protocol: "bluetooth"})
+
+      attrs = %{name: "on", command_type: "write", command: ["static", [1]], uuid: "uuid", role: "custom_role"}
+      assert {:ok, %ApplianceCommand{} = appliance_command} = Homes.create_appliance_command(appliance, attrs)
+      assert appliance_command.role == "custom_role"
+
+      stored_command = Homes.get_appliance_command_by_name_and_type(appliance, "on", "write")
+      assert stored_command.role == "custom_role"
     end
 
 

@@ -1,5 +1,5 @@
 # Run with:
-# mix run --no-start priv/repo/simulated_home_seeds.exs
+# mix run --no-start priv/repo/decoy_home_seeds.exs
 #
 # WARNING: Replaces all existing homes, spaces, appliances, and commands.
 # All device addresses and Bluetooth UUIDs below are synthetic.
