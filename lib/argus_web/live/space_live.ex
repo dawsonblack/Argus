@@ -15,7 +15,10 @@ defmodule ArgusWeb.SpaceLive do
     end
   end
 
-  defp load_space(home, slug), do: Homes.get_space_by_slug(home, slug) |> Argus.Repo.preload(appliances: :appliance_commands)
+  defp load_space(home, slug) do
+    Homes.get_space_by_slug(home, slug)
+    |> Argus.Repo.preload(appliances: [:appliance_commands, appliance_cells: :appliance_commands])
+  end
 
   defp mount_space(socket, home, space) do
 
@@ -23,9 +26,10 @@ defmodule ArgusWeb.SpaceLive do
       Enum.each(space.appliances, fn appliance ->
         Phoenix.PubSub.subscribe(Argus.PubSub, CommandPipeline.appliance_topic(appliance.mac_address))
 
-        Enum.each(Homes.list_commands_of_type_in_appliance(appliance, "read"), fn command ->
-          CommandPipeline.read_payload(appliance, command.name) |> CommandPipeline.send_command_to_device()
-        end)
+        for command <- appliance.appliance_commands, command.command_type == "read" do
+          CommandPipeline.read_command_payload(appliance, command)
+          |> CommandPipeline.send_command_to_device()
+        end
       end)
     end
 
@@ -71,7 +75,7 @@ defmodule ArgusWeb.SpaceLive do
       String.downcase(appliance.mac_address) == String.downcase(mac)
     end) do
       nil -> :ok
-      appliance -> send_update(appliance_component(appliance), id: appliance.slug, state_update: state)
+      appliance -> send_update(ArgusWeb.ApplianceLive, id: appliance.slug, state_update: state)
     end
 
     {:noreply, socket}
@@ -88,11 +92,6 @@ defmodule ArgusWeb.SpaceLive do
     {:noreply, socket}
   end
 
-  defp appliance_component(%{type: :switch}), do: ArgusWeb.ApplianceSwitchLive
-
-  defp appliance_component(%{type: :switch_slider}),
-    do: ArgusWeb.ApplianceSwitchSliderLive
-
   def render(assigns) do
     ~H"""
     <.shell active={:homes}>
@@ -108,7 +107,7 @@ defmodule ArgusWeb.SpaceLive do
           <button class="button primary" type="button" phx-click="show_add_form"><.glyph name="plus"/> Add appliance</button>
         </div>
         <div class="appliance-grid">
-          <.live_component :for={appliance <- @space.appliances} module={appliance_component(appliance)} id={appliance.slug} appliance={appliance}/>
+          <.live_component :for={appliance <- @space.appliances} module={ArgusWeb.ApplianceLive} id={appliance.slug} appliance={appliance}/>
           <button :if={@space.appliances == []} type="button" class="empty-card" phx-click="show_add_form"><.glyph name="plus"/><strong>Add an appliance</strong><span>Connect a device to this space.</span></button>
         </div>
         <div class="quiet-panel"><.mark/><div><h3>Prefer to ask?</h3><p>Open the household conversation with Argus.</p></div><.link navigate={~p"/chat"} class="button secondary">Conversation <.glyph name="arrow"/></.link></div>

@@ -78,28 +78,91 @@ defmodule ArgusWeb.StewardComponents do
   end
 
   def space_icon(name) do
-    name = String.downcase(name || "")
+    name = (name || "") |> String.downcase() |> String.replace(~r/[-_]+/, " ")
+
     cond do
-      String.contains?(name, ["bed", "guest"]) -> "bed"
-      String.contains?(name, ["kitchen", "dining"]) -> "kitchen"
+      String.contains?(name, ["wine cellar", "wine room", "bar", "speakeasy"]) -> "wine-cellar"
+      Regex.match?(~r/\b(?:theater|theatre|media|movies?|tv)\b/, name) -> "theater"
+      String.contains?(name, ["library", "reading", "study"]) -> "library"
+      Regex.match?(~r/\b(?:foyer|entry(?:way)?|entrance|mud ?room)\b/, name) -> "foyer"
+      String.contains?(name, "laundry") -> "laundry"
+      String.contains?(name, "dining") -> "dining"
+      String.contains?(name, "kitchen") -> "kitchen"
       String.contains?(name, ["living", "family", "lounge"]) -> "sofa"
-      String.contains?(name, ["bath", "laundry"]) -> "water"
-      String.contains?(name, ["office", "study"]) -> "desk"
+      String.contains?(name, "bath") -> "water"
+      String.contains?(name, "office") -> "desk"
       String.contains?(name, ["gym", "fitness"]) -> "gym"
       String.contains?(name, ["garden", "yard", "patio", "deck"]) -> "leaf"
-      String.contains?(name, ["garage"]) -> "garage"
+      String.contains?(name, "garage") -> "garage"
+      String.contains?(name, ["bed", "guest"]) -> "bed"
       true -> "space"
     end
   end
 
+  attr :appliance, :map, required: true
+  def appliance_glyph(assigns) do
+    icon = appliance_icon(assigns.appliance)
+    assigns = assign(assigns, icon: icon, stateful?: icon not in ["slider", "appliance"])
+
+    ~H"""
+    <div class="device-icon" data-icon={@icon}>
+      <.glyph name={if @icon == "audio", do: "audio-idle", else: @icon} class={if @stateful?, do: "device-icon-idle", else: ""}/>
+      <.glyph :if={@stateful?} name={"#{@icon}-active"} class="device-icon-active"/>
+    </div>
+    """
+  end
+
   def appliance_icon(appliance) do
-    name = String.downcase(appliance.name || "")
+    name = (appliance.name || "") |> String.downcase() |> String.replace(~r/[-_]+/, " ")
+
     cond do
-      String.contains?(name, ["light", "lamp"]) -> "light"
-      appliance.type == :switch_slider -> "audio"
-      true -> "power"
+      String.contains?(name, ["light", "lamp", "chandelier", "sconce", "lantern"]) ->
+        "light"
+
+      Regex.match?(
+        ~r/\b(?:speakers?|loudspeakers?|horns?|stereos?|audio|noise|sound|soundbars?|subwoofers?|amplifiers?|buzzers?|sirens?)\b/,
+        name
+      ) ->
+        "audio"
+
+      Regex.match?(~r/\b(?:fans?|ventilators?|blowers?|range hoods?|extractors?|bed ?jets?)\b/, name) ->
+        "fan"
+
+      Regex.match?(~r/\b(?:(?:smart ?|door ?)?(?:un)?lock(?:s|ed|ing)?|dead ?bolts?)\b/, name) ->
+        "lock"
+
+      Regex.match?(~r/\b(?:doors?|doorways?|gates?|garage openers?)\b/, name) ->
+        "door"
+
+      true ->
+        fallback_appliance_icon(appliance)
     end
   end
+
+  defp fallback_appliance_icon(appliance) do
+    cells = Map.get(appliance, :appliance_cells, [])
+
+    direct_controls? =
+      Enum.any?(Map.get(appliance, :appliance_commands, []), fn command ->
+        is_nil(command.appliance_cell_id) and command.command_type in ["read", "write"]
+      end)
+
+    cond do
+      Enum.any?(cells, &power_switch?/1) -> "power"
+      direct_controls? -> "appliance"
+      match?([%{type: "switch"}], cells) -> "switch"
+      match?([%{type: "slider"}], cells) -> "slider"
+      true -> "appliance"
+    end
+  end
+
+  defp power_switch?(%{type: "switch", appliance_commands: commands}) do
+    Enum.any?(commands, fn command ->
+      command.role == "activation_state" and String.downcase(command.name) == "power"
+    end)
+  end
+
+  defp power_switch?(_), do: false
 
   def count_label(count, noun), do: "#{count} #{noun}#{if count == 1, do: "", else: "s"}"
 end

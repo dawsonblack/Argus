@@ -31,13 +31,18 @@ defmodule Argus.Application do
   end
 
   defp device_workers do
-    if Application.get_env(:argus, :start_device_workers, true) do
-      [
-        Argus.DeviceCommunication.BluetoothSupervisor,
-        Argus.DeviceCommunication.ZigbeeWorker
-      ]
-    else
-      []
+    cond do
+      not Application.get_env(:argus, :start_device_workers, true) ->
+        []
+
+      Application.get_env(:argus, :simulate_devices, false) ->
+        [{Argus.DeviceCommunication.SimulatedWorker, :all}]
+
+      true ->
+        [
+          Argus.DeviceCommunication.BluetoothSupervisor,
+          Argus.DeviceCommunication.ZigbeeWorker
+        ]
     end
   end
 end

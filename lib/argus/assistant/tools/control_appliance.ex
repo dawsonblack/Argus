@@ -1,14 +1,13 @@
 defmodule Argus.Assistant.Tools.ControlAppliance do
   alias Argus.DeviceCommunication.CommandPipeline
   alias Argus.Homes
-  alias Argus.Homes.ApplianceCommand
   alias Argus.Repo
 
   def control_appliance(arguments, home_slug \\ "house")
 
   def control_appliance(arguments, home_slug) when is_map(arguments) do
     with {:ok, appliance, command} <- resolve_command(arguments, home_slug, "write"),
-         {:ok, value} <- validate_value(command, normalize_value(arguments["value"])),
+         {:ok, value} <- CommandPipeline.validate_write_value(command, normalize_value(arguments["value"])),
          {:ok, payload} <- build_payload(appliance, command, value),
          {:ok, status} <- write_value(payload) do
       result(appliance, command, value)
@@ -163,83 +162,6 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
   end
 
   defp normalize_value(value), do: value
-
-  defp validate_value(command, value) do
-    with {:ok, pipeline} <- decode_command_pipeline(command),
-         {:ok, value} <- validate_value_presence(pipeline, value),
-         :ok <- validate_numeric_bounds(pipeline, value) do
-      {:ok, value}
-    end
-  end
-
-  defp decode_command_pipeline(%ApplianceCommand{command: command}) do
-    case Jason.decode(command) do
-      {:ok, pipeline} when is_list(pipeline) -> {:ok, pipeline}
-      {:ok, _other} -> {:error, :invalid_command_pipeline}
-      {:error, reason} -> {:error, {:invalid_command_pipeline, reason}}
-    end
-  end
-
-  defp validate_value_presence(pipeline, value) do
-    if static_pipeline?(pipeline) do
-      if is_nil(value) do
-        {:ok, nil}
-      else
-        {:error, :value_provided_for_static_command}
-      end
-    else
-      if is_nil(value) do
-        {:error, :value_required}
-      else
-        {:ok, value}
-      end
-    end
-  end
-
-  defp static_pipeline?([["static" | _] | _]), do: true
-  defp static_pipeline?(_pipeline), do: false
-
-  # The current command-pipeline convention uses:
-  #   ["max", n] as a lower clamp
-  #   ["min", n] as an upper clamp
-  #
-  # Validate those bounds before execution so invalid values fail instead of
-  # being silently clamped.
-  defp validate_numeric_bounds(_pipeline, nil), do: :ok
-
-  defp validate_numeric_bounds(pipeline, value) do
-    lower_bound =
-      pipeline
-      |> bound_values("max")
-      |> Enum.max(fn -> nil end)
-
-    upper_bound =
-      pipeline
-      |> bound_values("min")
-      |> Enum.min(fn -> nil end)
-
-    cond do
-      (not is_nil(lower_bound) or not is_nil(upper_bound)) and not is_number(value) ->
-        {:error, :numeric_value_required}
-
-      not is_nil(lower_bound) and value < lower_bound ->
-        {:error, {:value_below_minimum, value, lower_bound}}
-
-      not is_nil(upper_bound) and value > upper_bound ->
-        {:error, {:value_above_maximum, value, upper_bound}}
-
-      true ->
-        :ok
-    end
-  end
-
-  defp bound_values(pipeline, operation) do
-    pipeline
-    |> Enum.flat_map(fn
-      [^operation, bound] when is_number(bound) -> [bound]
-      _ -> []
-    end)
-  end
 
   # Payload construction doubles as the final compatibility check. If a value
   # has the wrong type for a command pipeline, the pipeline raises and the tool

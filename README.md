@@ -6,7 +6,7 @@ Argus is a local smart home platform built by [Dawson Black](https://github.com/
 
 > “Dim the living room chandelier to 50%.”
 
-With the example chandelier configured, Argus can look up its `brightness` command, translate 50% into Zigbee level 127, and send the request to the coordinator. The dashboard tracks what you **requested** separately from what the light **reported**. That distinction matters when a device is slow, offline, or changed at the wall.
+With a chandelier configured with a brightness slider cell, Argus can look up its `brightness` command, translate 50% into Zigbee level 127, and send the request to the coordinator. The dashboard tracks what you **requested** separately from what the light **reported**. That distinction matters when a device is slow, offline, or changed at the wall.
 
 ## What you can do
 
@@ -19,7 +19,7 @@ With the example chandelier configured, Argus can look up its `brightness` comma
 
 The [router](lib/argus_web/router.ex) also exposes read-only JSON routes under `/api/homes` for retrieving stored home, space, appliance, and command information.
 
-**Current limits.** The dashboard supports multiple homes. Chat uses a shared conversation and targets the home with slug `house`. Each appliance tool call addresses one appliance. Model choices can vary, especially when several devices have similar names. Include the space in a request.
+**Current limits.** The dashboard supports multiple homes. Chat uses a shared conversation and targets the home with slug `house`. Each appliance tool call addresses one appliance. Give commands of the same direction distinct names within an appliance, even across cells, so the assistant can resolve them unambiguously. Model choices can vary, especially when several devices have similar names. Include the space in a request.
 
 ## Run locally
 
@@ -27,7 +27,7 @@ These instructions are for the owner and authorized developers. Start with a fre
 
 ### 1. Prepare the development environment
 
-Install Git, Elixir with Mix and compatible Erlang/OTP, and PostgreSQL. [Mix](mix.exs) declares Elixir `~> 1.15`. Start PostgreSQL before running the setup commands.
+Install Git, Elixir with Mix and compatible Erlang/OTP, and PostgreSQL. [Mix](mix.exs) declares Elixir `~> 1.14`. Start PostgreSQL before running the setup commands.
 
 Clone the repository and run the remaining commands from its root.
 
@@ -67,7 +67,21 @@ mix phx.server
 Open [the homes page](http://127.0.0.1:4000/homes). Create a home named **House** with a placeholder address, then add a space named **Living Room**. Refresh the page to verify persistence. The home name matters because the assistant currently targets the slug `house`. With device workers disabled, appliance requests can time out.
 
 > [!CAUTION]
-> Skip `mix setup` on this revision. Its `ecto.setup` alias expects `priv/repo/seeds.exs`, which is absent. The two available seed scripts are destructive. [home_seeds.exs](priv/repo/home_seeds.exs) truncates homes, spaces, appliances, and commands. [message_seeds.exs](priv/repo/message_seeds.exs) clears chat history and associated tool calls. Use them as reference material when configuring your own installation.
+> Skip `mix setup` and `mix ecto.reset`: their setup alias expects `priv/repo/seeds.exs`, which is absent. Both [home_seeds.exs](priv/repo/home_seeds.exs) and [decoy_home_seeds.exs](priv/repo/decoy_home_seeds.exs) replace all homes, spaces, appliances, cells, and commands. [message_seeds.exs](priv/repo/message_seeds.exs) clears chat history and associated tool calls.
+
+To populate a sample house instead of creating one manually, stop Phoenix and run the decoy seed script with device workers disabled:
+
+```sh
+mix run --no-start priv/repo/decoy_home_seeds.exs
+```
+
+The decoy script uses synthetic device addresses and creates switch and slider cells, including lock and door switches with device-specific labels. To interact with the sample devices, remove the `:start_device_workers, false` override from `config/dev.exs`, and enable the development simulator.
+
+```sh
+mix phx.server --simulate
+```
+
+Simulation replaces both hardware workers for that server run. It supports the demo Zigbee on/off and level commands, humidity sensor reads, and Bluetooth noise-maker-style power and volume commands, with state stored in memory and reset on restart. It also responds to the assistant's reads and writes. No physical devices are contacted. The flag is available only in development. Simulation is off by default: stop Phoenix and run `mix phx.server` without the flag to use real workers. If you seeded decoys, restore your real appliance configuration before restarting with real workers.
 
 ### 3. Enable the local assistant
 
@@ -135,7 +149,7 @@ Find the device identifier recognized by your operating system, the GATT charact
 
 Keep the device workers disabled while registering appliances. Start the Elixir interactive shell from the repository root with `iex -S mix` (on Windows PowerShell, use `iex.bat -S mix`).
 
-For example, the following registers an on/off Zigbee light in the Living Room and defines its commands. Replace `YOUR_DEVICE_IEEE_ADDRESS` with the actual identifier, and use this command mapping only if the device supports the On/Off cluster (6) at endpoint 1.
+For example, the following registers an on/off Zigbee light in the Living Room and creates a switch cell with its three required commands. Replace `YOUR_DEVICE_IEEE_ADDRESS` with the actual identifier, and use this command mapping only if the device supports the On/Off cluster (6) at endpoint 1.
 
 ```elixir
 alias Argus.Homes
@@ -146,31 +160,39 @@ space = Homes.get_space_by_slug(home, "living-room")
 {:ok, light} = Homes.create_appliance(space, %{
   name: "Example Light",
   mac_address: "YOUR_DEVICE_IEEE_ADDRESS",
-  protocol: "zigbee",
-  type: :switch
+  protocol: "zigbee"
 })
 
-for {name, command_id} <- [{"on", 1}, {"off", 0}] do
-  {:ok, _} = Homes.create_appliance_command(light, %{
-    name: name,
+{:ok, _cell} = Homes.create_appliance_cell(light, %{type: "switch"}, [
+  %{
+    name: "on",
+    role: "activate",
     command_type: "write",
     cluster: 6,
     endpoint: 1,
-    command: [["static", command_id]]
-  })
-end
-
-{:ok, _} = Homes.create_appliance_command(light, %{
-  name: "power",
-  command_type: "read",
-  cluster: 6,
-  endpoint: 1,
-  attribute: 0,
-  command: [["lookup", [[0, "off"], [1, "on"], [false, "off"], [true, "on"]]]]
-})
+    command: [["static", 1]]
+  },
+  %{
+    name: "off",
+    role: "deactivate",
+    command_type: "write",
+    cluster: 6,
+    endpoint: 1,
+    command: [["static", 0]]
+  },
+  %{
+    name: "power",
+    role: "activation_state",
+    command_type: "read",
+    cluster: 6,
+    endpoint: 1,
+    attribute: 0,
+    command: [["lookup", [[0, "off"], [1, "on"], [false, "off"], [true, "on"]]]]
+  }
+])
 ```
 
-Use [Argus.Homes](lib/argus/homes.ex) to register other appliances and their commands under a home or space. Bluetooth commands use characteristic UUIDs instead of Zigbee endpoints and clusters. Consult the hardware-specific examples in the home seed script and the command pipeline example below.
+Use [Argus.Homes](lib/argus/homes.ex) to register other appliances under a home or space. Add a slider cell for adjustable values, or use `Homes.create_appliance_command/2` for standalone reads, writes, and lifecycle commands. Bluetooth commands use characteristic UUIDs instead of Zigbee endpoints and clusters. Consult the hardware-specific examples in the home seed script and the command pipeline example below.
 
 Exit the interactive shell, remove the `:start_device_workers, false` override from `config/dev.exs`, then run `mix phx.server` from the activated Python environment. This enables both the Bluetooth supervisor and Zigbee worker; the current startup configuration assumes the coordinator is available. Restart Phoenix after adding or changing device records because workers discover their registered appliances at startup.
 
@@ -187,7 +209,8 @@ Argus has two entry points for controlling devices. The web interface sends comm
 | Application startup and supervision | [Argus.Application](lib/argus/application.ex) |
 | Assistant behavior and the conversation loop | [Argus.Assistant](lib/argus/Assistant.ex) |
 | Ollama integration and tool execution | [LLM](lib/argus/assistant/llm.ex) and [Tools](lib/argus/assistant/tools.ex) |
-| Direct appliance controls | [SpaceLive](lib/argus_web/live/space_live.ex) and [ApplianceControls](lib/argus_web/live/appliance_controls.ex) |
+| Direct appliance controls | [SpaceLive](lib/argus_web/live/space_live.ex) and [ApplianceLive](lib/argus_web/live/appliance_live.ex) |
+| Appliance cell contracts | [CellTypes](lib/argus/homes/cell_types.ex) and [ApplianceCell](lib/argus/homes/appliance_cell.ex) |
 | Device command processing | [CommandPipeline](lib/argus/device_communication/command_pipeline.ex) |
 | Physical device communication | [Device workers](lib/argus/device_communication/) and [Python scripts](assets/scripts/) |
 | Domain model and persistence | [Homes](lib/argus/homes.ex), [Chat](lib/argus/chat.ex), and [Repo](lib/argus/repo.ex) |
@@ -242,9 +265,22 @@ A single PubSub instance handles three topic families. Chat uses `chat:global`, 
 
 A write can be `dispatched`, `acknowledged`, `failed`, or `timed_out`. An acknowledgment alone cannot establish the physical state. After a timeout, check the device or read its state before retrying, especially for a toggle.
 
+### Appliance cells
+
+An appliance can have any number of cells and standalone commands. A cell groups commands by role rather than their device-specific names. [CellTypes](lib/argus/homes/cell_types.ex) defines the required roles:
+
+| Cell | Write roles | Read roles |
+| --- | --- | --- |
+| Switch | `activate`, `deactivate` | `activation_state` |
+| Slider | `set_value` | `value` |
+
+`Homes.create_appliance_cell/3` creates the cell and exactly one command for each required role in a single operation. The Steward renders one [switch](lib/argus_web/live/switch_cell_live.ex) or [slider](lib/argus_web/live/slider_cell_live.ex) component per cell, using the command names as labels and tracking its reported state independently. Appliances have no fixed control type; their cells and standalone commands determine the controls. Space icons are selected by name. Appliance icons prioritize names, then fall back to power switches, single switch or slider controls, or a generic appliance icon.
+
+Commands attached directly to an appliance have no role. Direct reads display their reported value and a refresh button; direct writes provide a button and, when needed, a value input. Lifecycle commands do not appear as dashboard controls. The dashboard uses command IDs to address each control, while the assistant continues to resolve commands by name and direction.
+
 ### Inside the chandelier dimmer
 
-An appliance record specifies its protocol and UI type (`switch` or `switch_slider`). Its command records define `read`, `write`, or `lifecycle` operations. Each pipeline step receives the preceding result as its first argument.
+A dimmer can combine a switch cell for power and a slider cell for brightness. Both the dashboard and assistant validate write inputs through `CommandPipeline`. Each pipeline step receives the preceding result as its first argument.
 
 Here is the example Zigbee brightness write for endpoint 1, cluster 8, expressed as the JSON stored in PostgreSQL.
 

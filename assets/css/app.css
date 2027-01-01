@@ -638,7 +638,7 @@ button,select,input,textarea {
   margin-top: 45px;
 }
 
-/* Appliances: visible, honest state with explicit on/off commands. */
+/* Appliances: visible, honest state with cell and direct command controls. */
 
 .appliance-card {
   border: 1px solid var(--border);
@@ -648,7 +648,7 @@ button,select,input,textarea {
   min-width: 0;
 }
 
-.appliance-card.appliance-on {
+.appliance-card:has(.cell-active) {
   border-color: #6d614b;
 }
 
@@ -675,10 +675,37 @@ button,select,input,textarea {
   height: 24px;
 }
 
-.device-icon.device-active {
-  color: var(--gold);
-  background: #c5a47712;
-  border-color: #c5a47732;
+.device-icon .device-icon-active {
+  display: none;
+}
+
+.appliance-card:has(.cell-active) .device-icon {
+  color: var(--gold-light);
+  background: radial-gradient(circle, #c5a47728, #c5a4770d);
+  border-color: #c5a47770;
+  box-shadow: inset 0 0 12px #c5a47710;
+}
+
+.appliance-card:has(.cell-active) .device-icon-idle {
+  display: none;
+}
+
+.appliance-card:has(.cell-active) .device-icon-active {
+  display: block;
+}
+
+.appliance-card:has(.cell-active) .device-icon[data-icon="light"] {
+  background: radial-gradient(circle, #e0c49e42, #c5a47712);
+  box-shadow: 0 0 14px #c5a47720, inset 0 0 10px #e0c49e18;
+}
+
+.appliance-card:has(.cell-active) .device-icon[data-icon="fan"] .device-icon-active {
+  transform-origin: center;
+  animation: fan-spin 3s linear infinite;
+}
+
+@keyframes fan-spin {
+  to { transform: rotate(360deg); }
 }
 
 .device-heading {
@@ -744,6 +771,24 @@ button,select,input,textarea {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.direct-command-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.direct-command-form input[type="text"] {
+  min-width: 0;
+  flex: 1;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--canvas);
+  color: var(--text);
 }
 
 .control-title {

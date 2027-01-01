@@ -63,6 +63,7 @@ defmodule Argus.MixProject do
       setup: ["deps.get", "ecto.setup", "assets.setup", "assets.build"],
       "ecto.setup": ["ecto.create", "ecto.migrate", "run priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
+      "phx.server": [&server/1],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
       "assets.build": ["tailwind argus", "esbuild argus"],
@@ -72,5 +73,17 @@ defmodule Argus.MixProject do
         "phx.digest"
       ]
     ]
+  end
+
+  defp server(args) do
+    {flags, args} = Enum.split_with(args, &(&1 == "--simulate"))
+    simulate? = flags != []
+
+    if simulate? and Mix.env() != :dev do
+      Mix.raise("--simulate is only available in development")
+    end
+
+    Application.put_env(:argus, :simulate_devices, simulate?, persistent: true)
+    Mix.Task.run("phx.server", args)
   end
 end
