@@ -73,10 +73,15 @@ To populate a sample house instead of creating one manually, stop Phoenix and ru
 
 ```sh
 mix run --no-start priv/repo/decoy_home_seeds.exs
-mix phx.server
 ```
 
-The decoy script uses synthetic device addresses and creates switch and slider cells, including lock and door switches with device-specific labels. Decoy appliances cannot report real device states without simulated responses.
+The decoy script uses synthetic device addresses and creates switch and slider cells, including lock and door switches with device-specific labels. To interact with the sample devices, remove the `:start_device_workers, false` override from `config/dev.exs`, and enable the development simulator.
+
+```sh
+mix phx.server --simulate
+```
+
+Simulation replaces both hardware workers for that server run. It supports the demo Zigbee on/off and brightness commands and Bluetooth noise-maker-style power and volume commands, with state stored in memory and reset on restart. It also responds to the assistant's reads and writes. No physical devices are contacted. The flag is available only in development. Simulation is off by default: stop Phoenix and run `mix phx.server` without the flag to use real workers. If you seeded decoys, restore your real appliance configuration before restarting with real workers.
 
 ### 3. Enable the local assistant
 
