@@ -48,7 +48,7 @@ defmodule Argus.Homes.ApplianceCommand do
     |> foreign_key_constraint(:appliance_cell_id, name: :appliance_commands_cell_owner_fkey)
     |> unique_constraint(:role, name: :appliance_commands_cell_role_index)
     |> check_constraint(:role, name: :appliance_commands_role_attachment_valid)
-    |> check_constraint(:role, name: :appliance_commands_cell_contract_valid)
+    |> check_constraint(:role, name: :appliance_command_role_valid)
     |> check_constraint(:command_type, name: :command_type_valid)
   end
 
