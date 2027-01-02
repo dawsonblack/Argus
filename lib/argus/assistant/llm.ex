@@ -10,6 +10,22 @@ defmodule Argus.Assistant.LLM do
 
   def preload_model, do: call_ollama([], Settings.get())
 
+  def list_models do
+    port = Application.fetch_env!(:argus, :ollama_port)
+
+    with {:ok, %HTTPoison.Response{status_code: 200, body: body}} <-
+           HTTPoison.get("http://localhost:#{port}/api/tags", [],
+             timeout: 2_000,
+             recv_timeout: 2_000
+           ),
+         {:ok, %{"models" => models}} when is_list(models) <- Jason.decode(body) do
+      names = for %{"name" => name} <- models, is_binary(name) and name != "", do: name
+      {:ok, names |> Enum.uniq() |> Enum.sort()}
+    else
+      _ -> {:error, :models_unavailable}
+    end
+  end
+
   def request_payload(messages, settings) do
     %{
       "model" => settings.ollama_model,

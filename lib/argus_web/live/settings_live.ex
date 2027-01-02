@@ -1,14 +1,27 @@
 defmodule ArgusWeb.SettingsLive do
   use ArgusWeb, :live_view
   import ArgusWeb.StewardComponents
+  alias Argus.Assistant.LLM
   alias Argus.Settings
 
   def mount(_params, _session, socket) do
     settings = Settings.get()
 
+    {models, model_list_status} =
+      if connected?(socket) do
+        case LLM.list_models() do
+          {:ok, models} -> {models, :ready}
+          {:error, _} -> {[], :unavailable}
+        end
+      else
+        {[], :loading}
+      end
+
     {:ok,
      assign(socket,
        settings: settings,
+       models: models,
+       model_list_status: model_list_status,
        form: to_form(Settings.changeset(settings)),
        saved: false,
        page_title: "Settings"
@@ -74,10 +87,29 @@ defmodule ArgusWeb.SettingsLive do
             <div class="settings-grid">
               <div class="settings-field">
                 <label for={@form[:ollama_model].id}>Ollama model</label>
-                <input type="text" id={@form[:ollama_model].id} name={@form[:ollama_model].name}
-                  value={@form[:ollama_model].value} required maxlength="255" phx-debounce="blur"
-                  aria-describedby="model-help"/>
-                <p class="settings-help" id="model-help">Name of an installed Ollama model, including its tag.</p>
+                <select id={@form[:ollama_model].id} name={@form[:ollama_model].name}
+                  required aria-describedby="model-help">
+                  <option :if={@settings.ollama_model not in @models} value={@settings.ollama_model}
+                    selected={@form[:ollama_model].value == @settings.ollama_model}>
+                    {@settings.ollama_model} (current)
+                  </option>
+                  <option :for={model <- @models} value={model}
+                    selected={@form[:ollama_model].value == model}>{model}</option>
+                </select>
+                <p class="settings-help" id="model-help">
+                  <%= cond do %>
+                    <% @model_list_status == :loading -> %>
+                      Loading installed Ollama models…
+                    <% @model_list_status == :unavailable -> %>
+                      Could not load Ollama models. Your current model is retained.
+                    <% @models == [] -> %>
+                      No installed Ollama models found. Your current model is retained.
+                    <% @settings.ollama_model not in @models -> %>
+                      Your current model is not installed. Choose an available model to change it.
+                    <% true -> %>
+                      Choose an installed Ollama model.
+                  <% end %>
+                </p>
                 <p :for={error <- @form[:ollama_model].errors} class="settings-error">{translate_error(error)}</p>
               </div>
               <.number_field field={@form[:ollama_context_window]} label="Context window (tokens)"
