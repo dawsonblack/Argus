@@ -8,6 +8,8 @@ defmodule Argus.Assistant.LLM do
     |> handle_ollama_response()
   end
 
+  def preload_model, do: call_ollama([], Settings.get())
+
   def request_payload(messages, settings) do
     %{
       "model" => settings.ollama_model,
@@ -15,6 +17,7 @@ defmodule Argus.Assistant.LLM do
       "tools" => Tools.definitions(),
       "think" => settings.thinking,
       "stream" => false,
+      "keep_alive" => -1,
       "options" => %{
         "num_ctx" => settings.ollama_context_window
       }

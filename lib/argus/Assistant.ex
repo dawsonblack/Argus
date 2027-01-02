@@ -13,7 +13,23 @@ defmodule Argus.Assistant do
 
   def init(state) do
     Phoenix.PubSub.subscribe(Argus.PubSub, @topic)
-    {:ok, state}
+
+    if Application.get_env(:argus, :preload_ollama_model, true),
+      do: {:ok, state, {:continue, :preload_model}},
+      else: {:ok, state}
+  end
+
+  def handle_continue(:preload_model, state) do
+    case LLM.preload_model() do
+      {:ok, _} -> Logger.info("Assistant: Ollama model loaded")
+      {:error, reason} -> Logger.warning("Assistant: Ollama preload failed: #{inspect(reason)}")
+    end
+
+    {:noreply, state}
+  rescue
+    error ->
+      Logger.warning("Assistant: Ollama preload failed: #{Exception.message(error)}")
+      {:noreply, state}
   end
 
   def handle_info({:user_message, %Message{} = message}, state) do
