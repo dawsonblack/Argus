@@ -9,6 +9,8 @@ defmodule Argus.Homes.ApplianceCell do
 
     belongs_to :appliance, Appliance
     has_many :appliance_commands, ApplianceCommand
+
+    timestamps(type: :utc_datetime)
   end
 
   @doc false

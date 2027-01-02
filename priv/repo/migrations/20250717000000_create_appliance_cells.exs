@@ -5,6 +5,8 @@ defmodule Argus.Repo.Migrations.CreateApplianceCells do
     create table(:appliance_cells) do
     add :appliance_id, references(:appliances, on_delete: :delete_all), null: false
     add :type, :string, null: false
+
+    timestamps(type: :utc_datetime)
   end
 
   create index(:appliance_cells, [:appliance_id])
