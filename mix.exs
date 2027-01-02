@@ -54,6 +54,7 @@ defmodule Argus.MixProject do
       {:bandit, "~> 1.5"},
       {:slugify, "~> 1.3"},
       {:httpoison, "~> 2.0"},
+      {:tzdata, "~> 1.2"},
       {:ymlr, "~> 5.0"}
     ]
   end

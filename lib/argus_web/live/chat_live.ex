@@ -8,8 +8,12 @@ defmodule ArgusWeb.ChatLive do
 
   def mount(_params, _session, socket) do
     if connected?(socket), do: Phoenix.PubSub.subscribe(Argus.PubSub, @topic)
+
+    time_zone = get_connect_params(socket)["time_zone"]
+    time_zone = if is_binary(time_zone), do: time_zone, else: "Etc/UTC"
+
     {:ok, assign(socket, messages: Chat.list_messages(), input: "", typing: false,
-      error: nil, query: "", page_title: "Conversation")}
+      error: nil, query: "", time_zone: time_zone, page_title: "Conversation")}
   end
 
   def handle_event("send", %{"text" => text}, socket) do
@@ -42,13 +46,27 @@ defmodule ArgusWeb.ChatLive do
   defp sender_name("assistant"), do: "Argus"
   defp sender_name(sender), do: sender || "Unknown speaker"
   defp initials(sender), do: sender_name(sender) |> String.first() |> then(&(&1 || "?")) |> String.upcase()
-  defp timestamp(%DateTime{} = time), do: Calendar.strftime(time, "%H:%M UTC")
-  defp timestamp(_), do: ""
-  defp day(%DateTime{} = time), do: Calendar.strftime(time, "%A, %B %d, %Y")
-  defp day(_), do: "Undated"
+  defp local_time(time, time_zone) do
+    case DateTime.shift_zone(time, time_zone, Tzdata.TimeZoneDatabase) do
+      {:ok, local} -> local
+      {:error, _reason} -> time
+    end
+  end
+
+  defp timestamp(%DateTime{} = time, time_zone) do
+    time |> local_time(time_zone) |> Calendar.strftime("%H:%M %Z")
+  end
+
+  defp timestamp(_, _time_zone), do: ""
+
+  defp day(%DateTime{} = time, time_zone) do
+    time |> local_time(time_zone) |> Calendar.strftime("%A, %B %d, %Y")
+  end
+
+  defp day(_, _time_zone), do: "Undated"
   defp matches?(text, query), do: String.contains?(String.downcase(text), String.downcase(query))
 
-  defp timeline(messages, query) do
+  defp timeline(messages, query, time_zone) do
     messages
     |> Enum.filter(fn message ->
       tool_text =
@@ -61,7 +79,7 @@ defmodule ArgusWeb.ChatLive do
         query
       )
     end)
-    |> Enum.chunk_by(&day(&1.inserted_at))
+    |> Enum.chunk_by(&day(&1.inserted_at, time_zone))
   end
 
   defp present?(value) do
@@ -132,21 +150,21 @@ defmodule ArgusWeb.ChatLive do
           <p
             class="empty-results"
             :if={@messages != [] and
-              timeline(@messages, @query) == []}
+              timeline(@messages, @query, @time_zone) == []}
           >
             No activity matches your search.
           </p>
 
           <section
-            :for={group <- timeline(@messages, @query)}
+            :for={group <- timeline(@messages, @query, @time_zone)}
             class="chat-day"
           >
             <div class="day-divider">
-              <span>{day(hd(group).inserted_at)}</span>
+              <span>{day(hd(group).inserted_at, @time_zone)}</span>
             </div>
 
             <div :for={message <- group} id={"message-#{message.id}"}>
-              <.message_row message={message}/>
+              <.message_row message={message} time_zone={@time_zone}/>
             </div>
           </section>
           <div :if={@typing} class="chat-progress" role="status"><span class="presence-orb orb-working"></span><div><strong>Argus is processing your request</strong><small>Waiting for a response or action…</small></div><span class="typing-dots"><i></i><i></i><i></i></span></div>
@@ -165,12 +183,13 @@ defmodule ArgusWeb.ChatLive do
   end
 
   attr :message, :map, required: true
+  attr :time_zone, :string, required: true
   defp message_row(assigns) do
     ~H"""
     <article class={["chat-message", @message.sender == "assistant" && "from-argus", @message.modality == "spoken" && "voice-message"]}>
       <div class="message-avatar"><span :if={@message.sender == "assistant"} class="presence-orb small"></span><span :if={@message.sender != "assistant"}>{initials(@message.sender)}</span></div>
       <div class="message-content">
-        <div class="message-meta"><strong>{sender_name(@message.sender)}</strong><span class="message-origin"><.glyph name={if @message.modality == "spoken", do: "mic", else: "keyboard"}/>{if @message.modality == "spoken", do: "Voice transcription", else: "Typed"}</span><time datetime={to_string(@message.inserted_at)}>{timestamp(@message.inserted_at)}</time></div>
+        <div class="message-meta"><strong>{sender_name(@message.sender)}</strong><span class="message-origin"><.glyph name={if @message.modality == "spoken", do: "mic", else: "keyboard"}/>{if @message.modality == "spoken", do: "Voice transcription", else: "Typed"}</span><time datetime={to_string(@message.inserted_at)}>{timestamp(@message.inserted_at, @time_zone)}</time></div>
         <div
           :if={present?(@message.thinking) or @message.tool_calls != []}
           class="response-steps"

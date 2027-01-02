@@ -63,6 +63,9 @@ config :logger, :console,
   format: "$time $metadata[$level] $message\n",
   metadata: [:request_id]
 
+# Keep time zone lookup local using the database bundled with tzdata.
+config :tzdata, :autoupdate, :disabled
+
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 

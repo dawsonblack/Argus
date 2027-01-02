@@ -116,6 +116,49 @@ defmodule ArgusWeb.StewardInterfaceTest do
     assert html =~ "Lamp · on"
   end
 
+  test "chat uses the browser time zone for timestamps and day groups", %{conn: conn} do
+    for {text, inserted_at} <- [
+          {"Evening one", ~U[2026-01-01 23:30:00.000000Z]},
+          {"Evening two", ~U[2026-01-02 02:30:00.000000Z]},
+          {"Summer evening", ~U[2026-07-02 02:30:00.000000Z]}
+        ] do
+      {:ok, message} = Chat.create_message(%{sender: "Dawson", modality: "typed", text: text})
+      message |> Ecto.Changeset.change(inserted_at: inserted_at) |> Argus.Repo.update!()
+    end
+
+    {:ok, view, html} =
+      conn
+      |> put_connect_params(%{"time_zone" => "America/New_York"})
+      |> live(~p"/chat")
+
+    assert has_element?(view, "time", "18:30 EST")
+    assert has_element?(view, "time", "21:30 EST")
+    assert has_element?(view, "time", "22:30 EDT")
+    assert has_element?(view, ".day-divider", "Thursday, January 01, 2026")
+    assert has_element?(view, ".day-divider", "Wednesday, July 01, 2026")
+    refute has_element?(view, ".day-divider", "Friday, January 02, 2026")
+    refute has_element?(view, ".day-divider", "Thursday, July 02, 2026")
+
+    assert html |> Floki.parse_document!() |> Floki.find(".chat-day") |> length() == 2
+
+    assert has_element?(view, ~s(time[datetime="2026-01-02 02:30:00.000000Z"]), "21:30 EST")
+  end
+
+  test "chat falls back to UTC when the browser time zone is invalid", %{conn: conn} do
+    {:ok, message} = Chat.create_message(%{sender: "Dawson", modality: "typed", text: "UTC fallback"})
+    message
+    |> Ecto.Changeset.change(inserted_at: ~U[2026-01-02 02:30:00.000000Z])
+    |> Argus.Repo.update!()
+
+    {:ok, view, _html} =
+      conn
+      |> put_connect_params(%{"time_zone" => "Not/A_Real_Zone"})
+      |> live(~p"/chat")
+
+    assert has_element?(view, "time", "02:30 UTC")
+    assert has_element?(view, ".day-divider", "Friday, January 02, 2026")
+  end
+
   test "chat displays persisted acknowledged, completed, timeout and unknown outcomes", %{conn: conn} do
     calls =
       [
