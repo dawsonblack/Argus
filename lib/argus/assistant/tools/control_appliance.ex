@@ -95,7 +95,7 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
   end
 
   defp write_value(payload) do
-    case CommandPipeline.send_command_to_device_synchronously(payload) do
+    case CommandPipeline.send_command_to_device_synchronously(payload, Argus.Settings.get().device_timeout_ms) do
       {:command_result, %{"status" => status}} when status in ["acknowledged", "dispatched"] ->
         {:ok, status}
 
@@ -116,7 +116,7 @@ defmodule Argus.Assistant.Tools.ControlAppliance do
   defp read_value(appliance, command) do
     payload = CommandPipeline.read_payload(appliance, command.name)
 
-    case CommandPipeline.send_command_to_device_synchronously(payload) do
+    case CommandPipeline.send_command_to_device_synchronously(payload, Argus.Settings.get().device_timeout_ms) do
       {:state_update, state} ->
         case CommandPipeline.read_updates(appliance, [command], state)
              |> Map.fetch(command.name) do

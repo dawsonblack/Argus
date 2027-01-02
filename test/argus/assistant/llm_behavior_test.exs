@@ -375,9 +375,9 @@ defmodule Argus.Assistant.LLMBehaviorTest do
   end
 
   defp prompt(text) do
-    {:ok, _} = Chat.create_message(%{sender: "user", modality: "typed", text: text})
+    {:ok, message} = Chat.create_message(%{sender: "user", modality: "typed", text: text})
     started = System.monotonic_time(:millisecond)
-    send(Argus.Assistant, {:user_message, %{text: text, modality: "typed"}})
+    send(Argus.Assistant, {:user_message, message})
     {calls, replies} = collect([], [])
     IO.puts("LLM prompt #{inspect(text)}: #{System.monotonic_time(:millisecond) - started} ms; #{length(calls)} tool calls")
     {calls, Enum.join(replies, "\n")}

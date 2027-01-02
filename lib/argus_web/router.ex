@@ -23,6 +23,7 @@ defmodule ArgusWeb.Router do
     live "/homes/:home_slug/:space_slug", SpaceLive
 
     live "/chat", ChatLive
+    live "/settings", SettingsLive
   end
 
   scope "/api", ArgusWeb.Api do

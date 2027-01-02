@@ -2,13 +2,12 @@ defmodule Argus.Assistant do
   use GenServer
   require Logger
 
-  alias Argus.Chat
+  alias Argus.{Chat, Settings}
+  alias Argus.Chat.Message
   alias Argus.Assistant.LLM
   alias Argus.Assistant.ApplianceContext
 
   @topic "chat:global"
-  @max_rounds 10
-  @context_window 5
 
   def start_link(_), do: GenServer.start_link(__MODULE__, %{}, name: __MODULE__)
 
@@ -17,17 +16,18 @@ defmodule Argus.Assistant do
     {:ok, state}
   end
 
-  def handle_info({:user_message, message}, state) do
+  def handle_info({:user_message, %Message{} = message}, state) do
     Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :typing})
 
+    settings = Settings.get()
+
     messages =
-      Chat.list_recent_messages(@context_window)
-      |> Enum.drop(-1)
+      Chat.list_messages_before(message, settings.history_limit)
       |> Enum.flat_map(&format_history_message/1)
-      |> Kernel.++([%{"role" => "user", "content" => message[:text]}])
+      |> Kernel.++([%{"role" => "user", "content" => message.text}])
       |> add_system_context()
 
-    case run_conversation(messages, message[:modality], @max_rounds) do
+    case run_conversation(messages, message.modality, settings, settings.max_rounds) do
       :ok ->
         Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:assistant_status, :idle})
 
@@ -41,12 +41,12 @@ defmodule Argus.Assistant do
 
   def handle_info(_other, state), do: {:noreply, state}
 
-  defp run_conversation(_messages, _modality, 0) do
+  defp run_conversation(_messages, _modality, _settings, 0) do
     {:error, :max_rounds_reached}
   end
 
-  defp run_conversation(messages, modality, rounds_remaining) do
-    with {:ok, response} <- LLM.prompt_argus_llm(messages),
+  defp run_conversation(messages, modality, settings, rounds_remaining) do
+    with {:ok, response} <- LLM.prompt_argus_llm(messages, settings),
         {:ok, reply} <- save_response(response, modality) do
       if response["tool_calls"] == [] do
         :ok
@@ -54,6 +54,7 @@ defmodule Argus.Assistant do
         run_conversation(
           messages ++ format_history_message(reply),
           modality,
+          settings,
           rounds_remaining - 1
         )
       end

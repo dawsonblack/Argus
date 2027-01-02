@@ -1,29 +1,33 @@
 defmodule Argus.Assistant.LLM do
   alias Argus.Assistant.Tools
+  alias Argus.Settings
 
-  def prompt_argus_llm(messages) do
+  def prompt_argus_llm(messages, settings \\ Settings.get()) do
     messages
-    |> call_ollama()
+    |> call_ollama(settings)
     |> handle_ollama_response()
   end
 
-  defp call_ollama(messages) do
-    port = Application.get_env(:argus, :ollama_port)
-
-    payload = %{
-      "model" => Application.get_env(:argus, :ollama_model),
+  def request_payload(messages, settings) do
+    %{
+      "model" => settings.ollama_model,
       "messages" => messages,
       "tools" => Tools.definitions(),
-      "think" => false,
+      "think" => settings.thinking,
       "stream" => false,
       "options" => %{
-        "num_ctx" => Application.get_env(:argus, :ollama_context_window)
+        "num_ctx" => settings.ollama_context_window
       }
     }
+  end
+
+  defp call_ollama(messages, settings) do
+    payload = request_payload(messages, settings)
+    port = Application.fetch_env!(:argus, :ollama_port)
 
     opts = [
-      timeout: 30_000, #max time to connect to ollama
-      recv_timeout: 180_000 #max time to wait for a response from ollama
+      timeout: settings.ollama_connect_timeout_ms,
+      recv_timeout: settings.ollama_response_timeout_ms
     ]
 
     case HTTPoison.post(
