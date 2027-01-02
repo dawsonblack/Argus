@@ -990,15 +990,12 @@ button,select,input,textarea {
 
 .conversation-filters {
   display: flex;
-  align-items: center;
-  gap: 10px;
   margin-top: 24px;
   padding: 0 0 18px;
   border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
 }
 
-.search-field,.filter-field {
+.search-field {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1028,27 +1025,6 @@ button,select,input,textarea {
   color: var(--text);
   padding: 9px 0;
   font-size: 13px;
-}
-
-.filter-field>span {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: .08em;
-  color: var(--dim);
-}
-
-.filter-field select {
-  background: transparent;
-  border: 0;
-  color: var(--text);
-  font-size: 12px;
-  max-width: 160px;
-  padding: 8px 4px;
-}
-
-.filter-field option {
-  background: var(--surface);
-  color: var(--text);
 }
 
 .conversation-log {
@@ -1931,18 +1907,6 @@ button,select,input,textarea {
   .conversation-filters {
     margin-top: 16px;
     padding-bottom: 12px;
-    gap: 7px;
-  }
-  .search-field {
-    flex-basis: 100%;
-  }
-  .filter-field {
-    flex: 1;
-    justify-content: space-between;
-    min-width: 0;
-  }
-  .filter-field select {
-    max-width: 100%;
   }
   .conversation-log {
     padding-right: 4px;
@@ -1982,9 +1946,6 @@ button,select,input,textarea {
   }
   .message-meta time {
     margin-left: 0;
-  }
-  .filter-field>span {
-    display: none;
   }
 }
 

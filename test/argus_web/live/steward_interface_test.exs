@@ -81,17 +81,39 @@ defmodule ArgusWeb.StewardInterfaceTest do
     assert refreshed_html =~ "Dispatched · Not yet confirmed"
     assert refreshed_html =~ "Could not execute"
 
+    assert has_element?(view, "#conversation-filters input[name='query']")
+    refute has_element?(view, "#conversation-filters select")
+
     html =
       view
-      |> form("#conversation-filters", %{
-        query: "",
-        modality: "spoken",
-        sender: "all"
-      })
+      |> form("#conversation-filters", %{query: "KITCHEN"})
       |> render_change()
 
     assert html =~ "Hello from the kitchen"
     refute html =~ "Lamp · on"
+
+    html =
+      view
+      |> form("#conversation-filters", %{query: "Lamp · on"})
+      |> render_change()
+
+    refute html =~ "Hello from the kitchen"
+    assert html =~ "Lamp · on"
+
+    html =
+      view
+      |> form("#conversation-filters", %{query: "no matching activity"})
+      |> render_change()
+
+    assert html =~ "No activity matches your search."
+
+    html =
+      view
+      |> form("#conversation-filters", %{query: ""})
+      |> render_change()
+
+    assert html =~ "Hello from the kitchen"
+    assert html =~ "Lamp · on"
   end
 
   test "chat displays persisted acknowledged, completed, timeout and unknown outcomes", %{conn: conn} do

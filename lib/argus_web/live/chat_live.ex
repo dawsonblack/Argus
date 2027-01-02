@@ -9,7 +9,7 @@ defmodule ArgusWeb.ChatLive do
   def mount(_params, _session, socket) do
     if connected?(socket), do: Phoenix.PubSub.subscribe(Argus.PubSub, @topic)
     {:ok, assign(socket, messages: Chat.list_messages(), input: "", typing: false,
-      error: nil, query: "", modality: "all", sender: "all", page_title: "Conversation")}
+      error: nil, query: "", page_title: "Conversation")}
   end
 
   def handle_event("send", %{"text" => text}, socket) do
@@ -29,7 +29,7 @@ defmodule ArgusWeb.ChatLive do
   end
 
   def handle_event("filter", params, socket) do
-    {:noreply, assign(socket, query: Map.get(params, "query", ""), modality: Map.get(params, "modality", "all"), sender: Map.get(params, "sender", "all"))}
+    {:noreply, assign(socket, query: Map.get(params, "query", ""))}
   end
 
   def handle_info({:user_message, _message}, socket), do: {:noreply, assign(socket, messages: Chat.list_messages())}
@@ -48,24 +48,18 @@ defmodule ArgusWeb.ChatLive do
   defp day(_), do: "Undated"
   defp matches?(text, query), do: String.contains?(String.downcase(text), String.downcase(query))
 
-  defp timeline(messages, query, modality, sender) do
+  defp timeline(messages, query) do
     messages
     |> Enum.filter(fn message ->
-      source_matches =
-        modality in ["all", message.modality] or
-          (modality == "tools" and message.tool_calls != [])
-
       tool_text =
         Enum.map_join(message.tool_calls, " ", fn call ->
           "#{call.name} #{tool_detail(call.arguments)} #{result_detail(call.result)} #{tool_status(tool_status_key(call.result))}"
         end)
 
-      source_matches and
-        sender in ["all", message.sender] and
-        matches?(
-          "#{message.sender} #{message.text} #{message.thinking} #{tool_text}",
-          query
-        )
+      matches?(
+        "#{message.sender} #{message.text} #{message.thinking} #{tool_text}",
+        query
+      )
     end)
     |> Enum.chunk_by(&day(&1.inserted_at))
   end
@@ -126,8 +120,6 @@ defmodule ArgusWeb.ChatLive do
           <div class="conversation-heading"><div><h1>Conversation</h1><p>The ongoing conversation between Argus and your home.</p></div><div class="conversation-presence"><span class={["presence-orb", @typing && "orb-working"]}></span><div><strong>Argus</strong><small>{if @typing, do: "Working on a request", else: "Shared conversation"}</small></div></div></div>
           <form class="conversation-filters" id="conversation-filters" phx-change="filter" phx-submit="filter">
             <label class="search-field"><.glyph name="search"/><input type="search" name="query" value={@query} placeholder="Search conversation" aria-label="Search conversation" phx-debounce="250"/></label>
-            <label class="filter-field"><span>Source</span><select name="modality" aria-label="Message source"><option value="all" selected={@modality == "all"}>All activity</option><option value="typed" selected={@modality == "typed"}>Typed</option><option value="spoken" selected={@modality == "spoken"}>Voice</option><option value="tools" selected={@modality == "tools"}>Tools</option></select></label>
-            <label class="filter-field"><span>Author</span><select name="sender" aria-label="Message author"><option value="all" selected={@sender == "all"}>Everyone</option><option :for={sender <- Enum.uniq(["assistant" | Enum.map(@messages, & &1.sender)])} value={sender} selected={@sender == sender}>{sender_name(sender)}</option></select></label>
           </form>
         </header>
         <div class="conversation-log" id="messages" phx-hook="ScrollBottom" role="log" aria-label="Household conversation">
@@ -140,13 +132,13 @@ defmodule ArgusWeb.ChatLive do
           <p
             class="empty-results"
             :if={@messages != [] and
-              timeline(@messages, @query, @modality, @sender) == []}
+              timeline(@messages, @query) == []}
           >
-            No activity matches your filters.
+            No activity matches your search.
           </p>
 
           <section
-            :for={group <- timeline(@messages, @query, @modality, @sender)}
+            :for={group <- timeline(@messages, @query)}
             class="chat-day"
           >
             <div class="day-divider">
