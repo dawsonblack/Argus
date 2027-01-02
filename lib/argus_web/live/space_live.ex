@@ -98,7 +98,7 @@ defmodule ArgusWeb.SpaceLive do
       <div class="page-container">
         <div class="breadcrumb"><.link navigate={~p"/homes"}>Homes</.link><.glyph name="chevron"/><.link navigate={~p"/homes/#{@home_slug}"}>{@home.name}</.link><.glyph name="chevron"/><span>{@space.name}</span></div>
         <section class="hero hero-space">
-          <div class="hero-copy"><h1>{@space.name}</h1><p>{count_label(length(@space.appliances), "appliance")} registered in this space</p></div>
+          <div class="hero-copy"><h1>{@space.name}</h1></div>
           <.architecture kind={space_icon(@space.name)}/>
           <button type="button" class="button secondary hero-settings" phx-click="show_settings"><.glyph name="settings"/> Manage space</button>
         </section>

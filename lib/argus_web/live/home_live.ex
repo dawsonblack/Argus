@@ -33,7 +33,6 @@ defmodule ArgusWeb.HomeLive do
         <section class="hero hero-home">
           <div class="hero-copy">
             <h1>{@home.name}</h1>
-            <p>Your spaces, together.</p>
             <div class="hero-metrics">
               <span><strong>{length(@home.spaces)}</strong> Spaces</span>
               <span><strong>{Enum.sum(Enum.map(@home.spaces, &length(&1.appliances)))}</strong> Appliances</span>

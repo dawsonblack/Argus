@@ -26,7 +26,6 @@ defmodule ArgusWeb.HomesListLive do
         <section class="hero hero-homes">
           <div class="hero-copy">
             <h1>Welcome home.</h1>
-            <p>One intelligence, devoted to the places you call home.</p>
           </div>
           <.architecture kind="home" />
         </section>

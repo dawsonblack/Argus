@@ -256,18 +256,21 @@ button,select,input,textarea {
   display: flex;
   align-items: center;
   overflow: hidden;
-  min-height: 254px;
-  padding: 36px clamp(22px,4vw,48px);
+  min-height: 144px;
+  padding: 24px clamp(22px,3.5vw,40px);
+  gap: 20px;
   border: 1px solid #393633;
   border-radius: 16px;
   background: radial-gradient(ellipse at 83% 45%,#b69a6721,transparent 60%),linear-gradient(110deg,#1b1c1c,#171819);
-  margin-bottom: 42px;
+  margin-bottom: 28px;
   isolation: isolate;
 }
 
 .hero-copy {
   position: relative;
   z-index: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   max-width: 65%;
 }
 
@@ -288,7 +291,11 @@ button,select,input,textarea {
   overflow-wrap: anywhere;
 }
 
-.hero-copy>p:last-of-type,.conversation-heading p:last-child {
+.hero h1 {
+  font-size: clamp(30px,3.6vw,44px);
+}
+
+.conversation-heading p:last-child {
   color: var(--muted);
   font-size: 14px;
   margin-top: 12px;
@@ -300,7 +307,7 @@ button,select,input,textarea {
   right: 0;
   top: 0;
   bottom: 0;
-  width: 48%;
+  width: min(46%,360px);
   height: auto;
   border: 0;
   background: none;
@@ -315,14 +322,14 @@ button,select,input,textarea {
 }
 
 .hero .architecture-symbol {
-  width: 88px;
-  height: 88px;
+  width: 64px;
+  height: 64px;
 }
 
 .hero-metrics {
   display: flex;
-  gap: 24px;
-  margin-top: 24px;
+  gap: 8px 20px;
+  margin-top: 10px;
   color: var(--muted);
   font-size: 12px;
   flex-wrap: wrap;
@@ -335,21 +342,17 @@ button,select,input,textarea {
 }
 
 .hero-metrics strong {
-  font-size: 23px;
+  font-size: 20px;
   font-weight: 450;
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 
 .hero-settings {
-  position: absolute;
-  right: 20px;
-  top: 19px;
+  position: relative;
   z-index: 2;
-}
-
-.hero-home,.hero-space {
-  padding-top: 72px;
+  flex: none;
+  margin-left: auto;
 }
 
 .section-heading {
@@ -1834,27 +1837,21 @@ button,select,input,textarea {
     margin-bottom: 18px;
   }
   .hero {
-    min-height: 210px;
-    padding: 27px 22px;
-    margin-bottom: 28px;
-  }
-  .hero-home,.hero-space {
-    padding-top: 72px;
+    min-height: 120px;
+    padding: 20px;
+    margin-bottom: 24px;
+    gap: 14px;
   }
   .hero-copy {
-    max-width: 80%;
+    max-width: 75%;
   }
   .hero .architecture {
     opacity: .5;
-    width: 55%;
+    width: min(52%,300px);
   }
   .hero .architecture-symbol {
-    width: 60px;
-    height: 60px;
-  }
-  .hero-settings {
-    right: 12px;
-    top: 12px;
+    width: 52px;
+    height: 52px;
   }
   .section-heading h2 {
     font-size: 21px;
@@ -1928,15 +1925,26 @@ button,select,input,textarea {
   }
 }
 
+@media(max-width:560px) {
+  .hero-home,.hero-space {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .hero-copy {
+    max-width: 100%;
+  }
+  .hero-settings {
+    margin-left: 0;
+  }
+}
+
 @media(max-width:390px) {
   .argus-brand>span {
     display: none;
   }
   .residence-grid,.space-grid {
     grid-template-columns: 1fr;
-  }
-  .hero-copy {
-    max-width: 100%;
   }
   .hero .architecture {
     opacity: .24;
