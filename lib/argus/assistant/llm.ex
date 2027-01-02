@@ -23,6 +23,7 @@ defmodule Argus.Assistant.LLM do
 
   defp call_ollama(messages, settings) do
     payload = request_payload(messages, settings)
+    port = Application.fetch_env!(:argus, :ollama_port)
 
     opts = [
       timeout: settings.ollama_connect_timeout_ms,
@@ -30,7 +31,7 @@ defmodule Argus.Assistant.LLM do
     ]
 
     case HTTPoison.post(
-          "http://localhost:#{settings.ollama_port}/api/chat",
+          "http://localhost:#{port}/api/chat",
           Jason.encode!(payload),
           [{"Content-Type", "application/json"}],
           opts

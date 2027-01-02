@@ -9,8 +9,6 @@ defmodule Argus.Settings do
   @ranges [
     max_rounds: 1..100,
     history_limit: 0..500,
-    slider_increment: 1..100,
-    ollama_port: 1..65_535,
     ollama_context_window: 512..1_048_576,
     ollama_connect_timeout_ms: 100..120_000,
     ollama_response_timeout_ms: 1_000..1_800_000,
@@ -22,9 +20,7 @@ defmodule Argus.Settings do
     field :max_rounds, :integer, default: 10
     field :history_limit, :integer, default: 5
     field :thinking, :boolean, default: false
-    field :slider_increment, :integer, default: 5
     field :ollama_model, :string
-    field :ollama_port, :integer
     field :ollama_context_window, :integer
     field :ollama_connect_timeout_ms, :integer, default: 30_000
     field :ollama_response_timeout_ms, :integer, default: 180_000
@@ -35,7 +31,6 @@ defmodule Argus.Settings do
     %__MODULE__{
       id: @settings_id,
       ollama_model: Application.fetch_env!(:argus, :ollama_model),
-      ollama_port: Application.fetch_env!(:argus, :ollama_port),
       ollama_context_window: Application.fetch_env!(:argus, :ollama_context_window)
     }
   end

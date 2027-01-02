@@ -50,9 +50,9 @@ defmodule ArgusWeb.SettingsLive do
             <h2 id="assistant-settings-heading">Assistant</h2>
             <div class="settings-grid">
               <.number_field field={@form[:max_rounds]} label="Maximum response rounds"
-                help="Maximum model calls per request, including the first response and tool follow-ups."/>
+                help="Maximum times Argus can prompt himself during a response, for more advanced requests."/>
               <.number_field field={@form[:history_limit]} label="Past messages"
-                help="Previous saved messages included in each request. Zero excludes history."/>
+                help="How much of the conversation history Argus can see at once."/>
               <div class="settings-field">
                 <label for={@form[:thinking].id}>Thinking</label>
                 <select id={@form[:thinking].id} name={@form[:thinking].name}
@@ -66,8 +66,13 @@ defmodule ArgusWeb.SettingsLive do
             </div>
           </section>
 
-          <section class="settings-panel" aria-labelledby="model-settings-heading">
-            <h2 id="model-settings-heading">Local model</h2>
+          <section class="settings-panel settings-panel--advanced" aria-labelledby="advanced-settings-heading"
+            aria-describedby="advanced-settings-warning">
+            <h2 id="advanced-settings-heading">Advanced settings</h2>
+            <p class="settings-warning" id="advanced-settings-warning">
+              Change these only if you understand your model and device configuration.
+              Incorrect values can cause excessive memory use, long waits, or failed requests.
+            </p>
             <div class="settings-grid">
               <div class="settings-field">
                 <label for={@form[:ollama_model].id}>Ollama model</label>
@@ -77,22 +82,12 @@ defmodule ArgusWeb.SettingsLive do
                 <p class="settings-help" id="model-help">Name of an installed Ollama model, including its tag.</p>
                 <p :for={error <- @form[:ollama_model].errors} class="settings-error">{translate_error(error)}</p>
               </div>
-              <.number_field field={@form[:ollama_port]} label="Ollama port"
-                help="Port on localhost where Ollama listens."/>
               <.number_field field={@form[:ollama_context_window]} label="Context window (tokens)"
                 help="Total model context. Larger values require more memory."/>
               <.number_field field={@form[:ollama_connect_timeout_ms]} label="Connection timeout (ms)"
                 help="Maximum time to connect to Ollama."/>
               <.number_field field={@form[:ollama_response_timeout_ms]} label="Response timeout (ms)"
                 help="Maximum receive timeout for a model call."/>
-            </div>
-          </section>
-
-          <section class="settings-panel" aria-labelledby="device-settings-heading">
-            <h2 id="device-settings-heading">Appliance controls</h2>
-            <div class="settings-grid">
-              <.number_field field={@form[:slider_increment]} label="Slider increment (%)"
-                help="Percentage points added or subtracted by each dashboard slider button press."/>
               <.number_field field={@form[:device_timeout_ms]} label="Device response timeout (ms)"
                 help="How long the assistant waits for a synchronous device read or write acknowledgment."/>
             </div>
