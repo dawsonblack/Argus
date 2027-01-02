@@ -268,6 +268,22 @@ defmodule ArgusWeb.StewardInterfaceTest do
     assert has_element?(view, "#slider-cell-#{slider.id} .volume-heading strong", "55%")
     refute has_element?(view, "#slider-cell-#{slider.id} .control-caption", "Requested")
 
+    # Settings take effect even for a mounted slider, and level limits still apply.
+    assert {:ok, _} = Argus.Settings.update(%{slider_increment: 12})
+    view |> element(increase) |> render_click()
+    assert_receive {:send_command, %{cluster: 8, command: [67]}}
+
+    render_after_zigbee_report(view, report(appliance, 1, 8, 67))
+    render_after_zigbee_report(view, report(appliance, 1, 8, 97))
+    view |> element(increase) |> render_click()
+    assert_receive {:send_command, %{cluster: 8, command: [100]}}
+
+    render_after_zigbee_report(view, report(appliance, 1, 8, 100))
+    render_after_zigbee_report(view, report(appliance, 1, 8, 3))
+    decrease = "#slider-cell-#{slider.id} button[phx-value-direction='down']"
+    view |> element(decrease) |> render_click()
+    assert_receive {:send_command, %{cluster: 8, command: [0]}}
+
     view |> element("#direct-command-#{temperature.id} button") |> render_click()
     assert_receive {:send_command, %{command_type: "read", cluster: 1026}}
 

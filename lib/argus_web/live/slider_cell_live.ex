@@ -15,7 +15,8 @@ defmodule ArgusWeb.SliderCellLive do
     current = Controls.effective_value(socket.assigns.reported, socket.assigns.requested)
 
     if is_number(current) do
-      step = if direction == "up", do: 5, else: -5
+      increment = Argus.Settings.get().slider_increment
+      step = if direction == "up", do: increment, else: -increment
       level = current |> Kernel.+(step) |> max(0) |> min(100)
       command = Controls.command(socket.assigns.cell, "set_value")
       {:noreply, Controls.request(socket, command, level, level)}

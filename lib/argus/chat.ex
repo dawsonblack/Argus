@@ -10,8 +10,13 @@ defmodule Argus.Chat do
     |> Repo.all()
   end
 
-  def list_recent_messages(limit \\ 50) do
+  def list_messages_before(%Message{} = message, limit) do
     Message
+    |> where(
+      [m],
+      m.inserted_at < ^message.inserted_at or
+        (m.inserted_at == ^message.inserted_at and m.id < ^message.id)
+    )
     |> order_by([m], [desc: m.inserted_at, desc: m.id])
     |> limit(^limit)
     |> preload(:tool_calls)

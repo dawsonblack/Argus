@@ -1516,6 +1516,107 @@ button,select,input,textarea {
   color: var(--muted);
 }
 
+/* Residence settings. */
+
+.settings-page {
+  max-width: 1040px;
+}
+
+.settings-header {
+  margin-bottom: 28px;
+}
+
+.settings-header h1 {
+  font-size: clamp(31px,4.1vw,52px);
+  line-height: 1.12;
+  font-weight: 450;
+  letter-spacing: -.045em;
+}
+
+.settings-header p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+#argus-settings {
+  display: grid;
+  gap: 18px;
+}
+
+.settings-panel {
+  padding: clamp(18px,3vw,28px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.settings-panel h2 {
+  margin-bottom: 20px;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px,100%),1fr));
+  gap: 22px 26px;
+}
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.settings-field label {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.settings-field input,.settings-field select {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 7px;
+  padding: 9px 12px;
+  background: var(--canvas);
+  color: var(--text);
+}
+
+.settings-field input[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.settings-help {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings-error {
+  font-size: 12px;
+  color: var(--red);
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 16px;
+}
+
+.settings-saved {
+  color: var(--green);
+  font-size: 13px;
+}
+
+@media(max-width:520px) {
+  .argus-nav .nav-item span {
+    display: none;
+  }
+}
+
 /* Existing forms, confirmation and flash components. */
 
 .item-form-backdrop {

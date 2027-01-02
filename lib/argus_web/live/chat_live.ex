@@ -19,8 +19,8 @@ defmodule ArgusWeb.ChatLive do
       # Existing identity behavior; authenticated inhabitants are a separate feature.
       message = %{sender: "Dawson", modality: "typed", text: text}
       case Chat.create_message(message) do
-        {:ok, _message} ->
-          Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:user_message, message})
+        {:ok, saved_message} ->
+          Phoenix.PubSub.broadcast_from(Argus.PubSub, self(), @topic, {:user_message, saved_message})
           {:noreply, socket |> assign(messages: Chat.list_messages(), input: "", error: nil) |> push_event("argus:sent", %{text: text})}
         {:error, _changeset} ->
           {:noreply, assign(socket, input: text, error: "Your message could not be saved. Please try again.")}

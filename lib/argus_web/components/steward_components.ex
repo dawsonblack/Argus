@@ -36,11 +36,14 @@ defmodule ArgusWeb.StewardComponents do
         <div class="sidebar-divider"></div>
         <span class="nav-label">Residence</span>
         <nav aria-label="Main navigation" class="argus-nav">
-          <.link navigate={~p"/homes"} class={["nav-item", @active == :homes && "selected"]} aria-current={if @active == :homes, do: "page"}>
+          <.link navigate={~p"/homes"} aria-label="Homes" class={["nav-item", @active == :homes && "selected"]} aria-current={if @active == :homes, do: "page"}>
             <.glyph name="home" /><span>Homes</span>
           </.link>
-          <.link navigate={~p"/chat"} class={["nav-item", @active == :chat && "selected"]} aria-current={if @active == :chat, do: "page"}>
+          <.link navigate={~p"/chat"} aria-label="Conversation" class={["nav-item", @active == :chat && "selected"]} aria-current={if @active == :chat, do: "page"}>
             <.glyph name="conversation" /><span>Conversation</span>
+          </.link>
+          <.link navigate={~p"/settings"} aria-label="Settings" class={["nav-item", @active == :settings && "selected"]} aria-current={if @active == :settings, do: "page"}>
+            <.glyph name="settings" /><span>Settings</span>
           </.link>
         </nav>
         <div class="sidebar-foot">

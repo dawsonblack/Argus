@@ -16,6 +16,7 @@ With a chandelier configured with a brightness slider cell, Argus can look up it
 | `/homes/:slug` | Manage a home, create spaces, and navigate between them. |
 | `/homes/:home_slug/:space_slug` | Manage a space, add appliances (not fully configured), and control connected devices while monitoring their reported state. |
 | `/chat` | Interact with the LLM-powered Argus assistant and explore conversation history, make requests, and view their results. |
+| `/settings` | Adjust shared assistant, Ollama, and appliance-control preferences. |
 
 The [router](lib/argus_web/router.ex) also exposes read-only JSON routes under `/api/homes` for retrieving stored home, space, appliance, and command information.
 
@@ -91,7 +92,7 @@ Install and start [Ollama](https://ollama.com/), then download the default model
 ollama pull qwen3:8b
 ```
 
-Argus calls `http://localhost:11434/api/chat` with an 8,192-token context window. The model, port, and context size are configurable in [config/config.exs](config/config.exs).
+Argus calls `http://localhost:11434/api/chat` with an 8,192-token context window. The model, port, and context size can be changed in [Settings](http://127.0.0.1:4000/settings), along with the maximum model calls per request, number of past messages, thinking on/off, slider increment, and request timeouts. Settings are persisted in PostgreSQL and take effect without a restart. Assistant/model preferences are read at the start of each request; slider and device timeout preferences are read when used. Before the first save, model, port, and context defaults come from [config/config.exs](config/config.exs). Thinking requires a compatible Ollama model and may increase response time.
 
 Open [chat](http://127.0.0.1:4000/chat) and send a message. Asking which appliances are available should use the directory for the home you created. An empty home has no configured appliances.
 
