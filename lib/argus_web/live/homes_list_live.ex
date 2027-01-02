@@ -23,17 +23,15 @@ defmodule ArgusWeb.HomesListLive do
     ~H"""
     <.shell active={:homes}>
       <div class="page-container">
-        <div class="breadcrumb"><span>Residence</span><.glyph name="chevron"/><span>Homes</span></div>
         <section class="hero hero-homes">
           <div class="hero-copy">
-            <p class="eyebrow">Your home, alive.</p>
             <h1>Welcome home.</h1>
             <p>One intelligence, devoted to the places you call home.</p>
           </div>
           <.architecture kind="home" />
         </section>
         <div class="section-heading">
-          <div><p class="eyebrow">Residence</p><h2>Your homes <span class="count">{length(@homes)}</span></h2></div>
+          <div><h2>Your homes <span class="count">{length(@homes)}</span></h2></div>
           <button type="button" class="button primary" phx-click="show_home_form"><.glyph name="plus"/> Add home</button>
         </div>
         <div id="home-list" class="residence-grid">
@@ -50,7 +48,7 @@ defmodule ArgusWeb.HomesListLive do
             <.glyph name="plus"/><strong>Add your first home</strong><span>Begin by creating a place for Argus.</span>
           </button>
         </div>
-        <footer class="page-foot">Welcome to the future. It's simple.</footer>
+        <div class="quiet-panel"><.mark/><div><h3>Need something?</h3><p>Speak naturally with Argus in your shared conversation.</p></div><.link navigate={~p"/chat"} class="button secondary">Conversation <.glyph name="arrow"/></.link></div>
       </div>
       <.live_component :if={@show_home_form} module={ArgusWeb.AddHomeFormComponent} id="home-form" />
     </.shell>

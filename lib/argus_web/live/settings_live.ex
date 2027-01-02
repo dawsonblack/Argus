@@ -39,10 +39,8 @@ defmodule ArgusWeb.SettingsLive do
     ~H"""
     <.shell active={:settings}>
       <div class="page-container settings-page">
-        <div class="breadcrumb"><span>Residence</span><.glyph name="chevron"/><span>Settings</span></div>
         <header class="settings-header">
           <h1>Settings</h1>
-          <p>Shared preferences for Argus. Changes are saved locally and apply without restarting.</p>
         </header>
 
         <.form for={@form} id="argus-settings" phx-change="validate" phx-submit="save">

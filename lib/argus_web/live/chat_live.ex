@@ -123,8 +123,7 @@ defmodule ArgusWeb.ChatLive do
     <.shell active={:chat}>
       <div class="conversation-page">
         <header class="conversation-header">
-          <div class="breadcrumb"><span>Residence</span><.glyph name="chevron"/><span>Conversation</span></div>
-          <div class="conversation-heading"><div><p class="eyebrow">One shared dialogue</p><h1>Conversation</h1><p>The ongoing conversation between Argus and your home.</p></div><div class="conversation-presence"><span class={["presence-orb", @typing && "orb-working"]}></span><div><strong>Argus</strong><small>{if @typing, do: "Working on a request", else: "Shared conversation"}</small></div></div></div>
+          <div class="conversation-heading"><div><h1>Conversation</h1><p>The ongoing conversation between Argus and your home.</p></div><div class="conversation-presence"><span class={["presence-orb", @typing && "orb-working"]}></span><div><strong>Argus</strong><small>{if @typing, do: "Working on a request", else: "Shared conversation"}</small></div></div></div>
           <form class="conversation-filters" id="conversation-filters" phx-change="filter" phx-submit="filter">
             <label class="search-field"><.glyph name="search"/><input type="search" name="query" value={@query} placeholder="Search conversation" aria-label="Search conversation" phx-debounce="250"/></label>
             <label class="filter-field"><span>Source</span><select name="modality" aria-label="Message source"><option value="all" selected={@modality == "all"}>All activity</option><option value="typed" selected={@modality == "typed"}>Typed</option><option value="spoken" selected={@modality == "spoken"}>Voice</option><option value="tools" selected={@modality == "tools"}>Tools</option></select></label>
@@ -167,7 +166,6 @@ defmodule ArgusWeb.ChatLive do
             <button type="submit" class="send-button" aria-label="Send message"><.glyph name="send"/></button>
           </form>
           <div class="composer-foot"><span><.glyph name="conversation"/> Shared with the household</span><span>Enter to send · Shift + Enter for a new line</span></div>
-          <p class="chat-disclaimer">Conversation history and tool requests are saved. Voice node identity is not available yet.</p>
         </div>
       </div>
     </.shell>

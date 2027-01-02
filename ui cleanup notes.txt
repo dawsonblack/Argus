@@ -1,0 +1,5 @@
+the p under welcome home is unnecessary but the formatting looks weird without it. Same with "Your spaces, together" and "n appliances registered in this space"
+
+Add a cancel button for the settings that simply sends you back
+
+Conversation search can stay for now, the source and author filters need to be removed

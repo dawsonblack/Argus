@@ -32,18 +32,18 @@ defmodule ArgusWeb.HomeLive do
         <div class="breadcrumb"><.link navigate={~p"/homes"}>Homes</.link><.glyph name="chevron"/><span>{@home.name}</span></div>
         <section class="hero hero-home">
           <div class="hero-copy">
-            <p class="eyebrow">Your residence</p><h1>{@home.name}</h1>
+            <h1>{@home.name}</h1>
             <p>Your spaces, together.</p>
             <div class="hero-metrics">
               <span><strong>{length(@home.spaces)}</strong> Spaces</span>
-              <span><strong>{Enum.sum(Enum.map(@home.spaces, &length(&1.appliances)))}</strong> Appliances in spaces</span>
+              <span><strong>{Enum.sum(Enum.map(@home.spaces, &length(&1.appliances)))}</strong> Appliances</span>
             </div>
           </div>
           <.architecture kind="home" />
           <button type="button" class="button secondary hero-settings" phx-click="show_settings"><.glyph name="settings"/> Manage home</button>
         </section>
         <div class="section-heading">
-          <div><p class="eyebrow">Inside your home</p><h2>Spaces <span class="count">{length(@home.spaces)}</span></h2></div>
+          <div><h2>Spaces <span class="count">{length(@home.spaces)}</span></h2></div>
           <button class="button primary" type="button" phx-click="show_add_form"><.glyph name="plus"/> Add space</button>
         </div>
         <div class="space-grid">
